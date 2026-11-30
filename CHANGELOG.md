@@ -3,6 +3,37 @@
 All notable changes to Sandbox Watcher. Generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by `scripts/changelog.mjs`.
 
+## 0.11.1 (2026-11-30)
+
+### Features
+
+- **app:** history view as a card with the settings close button ([057e6eb](https://github.com/thorsten/sandbox-watcher/commit/057e6eb8c433506991cd0769c3fec1078b59de92))
+
+### Fixes
+
+- **core:** pin the Docker Engine API version to 1.44 ([cd1bea0](https://github.com/thorsten/sandbox-watcher/commit/cd1bea03a2acf1bf2681f124e8e9899a8d1fea98))
+- **core:** use Timestamp in the Apple container stats ([c4be602](https://github.com/thorsten/sandbox-watcher/commit/c4be602fd738c85a0eb43311e11eee2e81e070c8))
+
+### Refactoring
+
+- **core:** replace chrono with a Timestamp type on the time crate ([d842f96](https://github.com/thorsten/sandbox-watcher/commit/d842f9636e9eee2dc64dec5527174e1633558937))
+
+### Documentation
+
+- note that the project is built with Claude Code ([a2b1296](https://github.com/thorsten/sandbox-watcher/commit/a2b12967b123dc2a4c946723742fc036551b9cd4))
+
+### Build
+
+- update npm and cargo dependencies ([3853e3a](https://github.com/thorsten/sandbox-watcher/commit/3853e3a6e7bba840b6725c5193a83ace108e5bce))
+
+### CI
+
+- bump sbom-action, cargo-deny-action and rust-toolchain pins ([c3e6c74](https://github.com/thorsten/sandbox-watcher/commit/c3e6c740108e816ceb6cf2f0e5f92680108b04cb))
+
+### Chores
+
+- **core:** bump tested sandbox version to 0.74.0 ([dea5534](https://github.com/thorsten/sandbox-watcher/commit/dea55346c58d951d1470693fe53640aaf3d6c986))
+
 ## 0.11.0 (2026-11-16)
 
 ### Features
@@ -12,6 +43,12 @@ All notable changes to Sandbox Watcher. Generated from
 ### CI
 
 - re-pin dtolnay/rust-toolchain to the current stable tip ([20b8b73](https://github.com/thorsten/sandbox-watcher/commit/20b8b73de97268ee99b70b179c7cdf485b0422f6))
+
+### Chores
+
+- **release:** v0.11.0 ([a3d6722](https://github.com/thorsten/sandbox-watcher/commit/a3d67222ccff960e1974399302134026a2deedfe))
+
+**Full changelog:** [v0.10.0...v0.11.0](https://github.com/thorsten/sandbox-watcher/compare/v0.10.0...v0.11.0)
 
 ## 0.10.0 (2026-11-10)
 
