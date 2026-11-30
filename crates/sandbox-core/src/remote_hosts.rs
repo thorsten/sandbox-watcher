@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::Instant;
@@ -18,6 +17,7 @@ use tokio::time::Instant;
 use crate::host::{Host, validate_alias};
 use crate::model::RuntimeKind;
 use crate::overview::{ContainerOverview, HostedAdapter, Overview, RuntimeFailure, RuntimeStatus};
+use crate::timestamp::Timestamp;
 
 pub use crate::overview::REMOTE_TIMEOUT;
 use crate::remote::{Backoff, HostState, HostStatus, RemoteDetection};
@@ -96,7 +96,7 @@ fn default_connector() -> Option<Connector> {
 /// Containers of an unreachable host as last seen: greyed out, no live sessions.
 pub fn stale_snapshot(
     containers: &[ContainerOverview],
-    since: DateTime<Utc>,
+    since: Timestamp,
 ) -> Vec<ContainerOverview> {
     containers
         .iter()
@@ -123,14 +123,14 @@ pub async fn test_remote_host(alias: &str) -> HostStatus {
     if let Err(reason) = validate_alias(alias) {
         status.state = HostState::Unreachable {
             reason,
-            since: Utc::now(),
+            since: Timestamp::now(),
         };
         return status;
     }
     let Some(connector) = default_connector() else {
         status.state = HostState::Unreachable {
             reason: NOT_SUPPORTED.into(),
-            since: Utc::now(),
+            since: Timestamp::now(),
         };
         return status;
     };
@@ -144,7 +144,7 @@ pub async fn test_remote_host(alias: &str) -> HostStatus {
         Err((reason, probes)) => {
             status.state = HostState::Unreachable {
                 reason,
-                since: Utc::now(),
+                since: Timestamp::now(),
             };
             status.probes = probes;
         }
@@ -277,7 +277,7 @@ pub struct RemoteHosts {
     connector: Option<Connector>,
     poll_interval: Mutex<Duration>,
     /// Wall clock, so time spent asleep counts (monotonic clocks may pause).
-    last_refresh: Mutex<Option<DateTime<Utc>>>,
+    last_refresh: Mutex<Option<Timestamp>>,
 }
 
 impl Default for RemoteHosts {
@@ -397,7 +397,7 @@ impl RemoteHosts {
         Fut: Future<Output = (Overview, Vec<RuntimeFailure>)>,
     {
         let mut list = self.connections.lock().await;
-        if self.woke_from_sleep(Utc::now()) {
+        if self.woke_from_sleep(Timestamp::now()) {
             self.reset_backoff();
         }
         let pending = self.pending.lock().expect("remote hosts poisoned").take();
@@ -510,14 +510,14 @@ impl RemoteHosts {
             crate::overview::sort_containers(&mut overview.containers);
         }
         overview.hosts = list.iter().map(|c| c.status.clone()).collect();
-        *self.last_refresh.lock().expect("last refresh poisoned") = Some(Utc::now());
+        *self.last_refresh.lock().expect("last refresh poisoned") = Some(Timestamp::now());
         (overview, connected_adapters(&list))
     }
 
-    fn woke_from_sleep(&self, now: DateTime<Utc>) -> bool {
+    fn woke_from_sleep(&self, now: Timestamp) -> bool {
         let interval = *self.poll_interval.lock().expect("poll interval poisoned");
-        let limit =
-            chrono::Duration::from_std(interval * WAKE_FACTOR).unwrap_or(chrono::Duration::MAX);
+        let limit = crate::timestamp::Duration::try_from(interval * WAKE_FACTOR)
+            .unwrap_or(crate::timestamp::Duration::MAX);
         self.last_refresh
             .lock()
             .expect("last refresh poisoned")
@@ -607,7 +607,7 @@ impl RemoteHosts {
             if !matches!(c.status.state, HostState::Unreachable { .. }) {
                 c.status.state = HostState::Unreachable {
                     reason: NOT_SUPPORTED.into(),
-                    since: Utc::now(),
+                    since: Timestamp::now(),
                 };
             }
             return;
@@ -675,7 +675,7 @@ impl RemoteHosts {
         c.status.runtimes.clear();
         let since = match &c.status.state {
             HostState::Unreachable { since, .. } => *since,
-            _ => Utc::now(),
+            _ => Timestamp::now(),
         };
         c.status.state = HostState::Unreachable { reason, since };
         c.retry_at = Some(Instant::now() + c.backoff.next_delay());
@@ -699,7 +699,7 @@ impl RemoteHosts {
     }
 
     #[cfg(test)]
-    fn backdate_last_refresh(&self, by: chrono::Duration) {
+    fn backdate_last_refresh(&self, by: crate::timestamp::Duration) {
         let mut last = self.last_refresh.lock().unwrap();
         *last = last.map(|t| t - by);
     }
@@ -1080,7 +1080,7 @@ mod tests {
         assert_eq!(script.calls(), 1);
 
         // Pretend the machine slept for a minute.
-        remotes.backdate_last_refresh(chrono::Duration::seconds(60));
+        remotes.backdate_last_refresh(crate::timestamp::Duration::seconds(60));
         round(&remotes).await;
         remotes.settle().await;
         assert_eq!(script.calls(), 2, "wake from sleep retries at once");

@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{Capabilities, ContainerFilter, RuntimeAdapter};
@@ -15,6 +14,7 @@ use crate::model::{Readiness, RuntimeInfo, RuntimeKind, SandboxContainer, Sessio
 use crate::remote::HostStatus;
 use crate::sandbox::TESTED_SANDBOX_VERSION;
 use crate::sessions::probe_container;
+use crate::timestamp::Timestamp;
 use crate::transcripts::SessionDiscovery;
 
 /// How long one remote host may take to connect or to answer a refresh.
@@ -83,7 +83,7 @@ pub struct ContainerOverview {
     pub sessions: Vec<Session>,
     /// Set only for containers of an unreachable host, shown from cache.
     #[serde(default)]
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<Timestamp>,
     /// Session start times and the transcript listing from the same probe.
     /// Internal: the history refresh and the Activity panel read from it,
     /// the webview never sees it.
@@ -167,19 +167,19 @@ struct RuntimeLoad {
 /// live runtime forgets it on those events) or disappears from a listing.
 #[derive(Default)]
 pub struct StartTimeCache {
-    inner: Mutex<HashMap<String, DateTime<Utc>>>,
+    inner: Mutex<HashMap<String, Timestamp>>,
 }
 
 impl StartTimeCache {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, DateTime<Utc>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Timestamp>> {
         self.inner.lock().expect("start time cache poisoned")
     }
 
-    pub fn get(&self, key: &str) -> Option<DateTime<Utc>> {
+    pub fn get(&self, key: &str) -> Option<Timestamp> {
         self.lock().get(key).copied()
     }
 
-    pub fn put(&self, key: &str, started_at: DateTime<Utc>) {
+    pub fn put(&self, key: &str, started_at: Timestamp) {
         self.lock().insert(key.to_string(), started_at);
     }
 
@@ -248,7 +248,7 @@ async fn started_at(
     key: &str,
     container: &SandboxContainer,
     start_times: &StartTimeCache,
-) -> Option<DateTime<Utc>> {
+) -> Option<Timestamp> {
     if !container.state.is_running() {
         return None;
     }

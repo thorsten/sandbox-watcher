@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-use chrono::{TimeZone, Utc};
 use sandbox_core::model::NetworkStatus;
 use sandbox_core::network::{build_entries, parse_dns_log, parse_firewall_log, parse_proxy_log};
+use sandbox_core::timestamp::Timestamp;
 
 fn fixture(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -32,7 +32,7 @@ fn proxy_log_marks_denied_and_derives_ports() {
 
 #[test]
 fn dns_log_separates_blocked_and_replies() {
-    let reference = Utc.with_ymd_and_hms(2026, 10, 30, 12, 0, 0).unwrap();
+    let reference = Timestamp::from_ymd_hms(2026, 10, 30, 12, 0, 0).unwrap();
     let lines = parse_dns_log(&fixture("dns-proxy.log"), reference);
     let blocked: Vec<_> = lines.iter().filter(|l| l.blocked).collect();
     assert_eq!(blocked.len(), 2);
@@ -41,15 +41,15 @@ fn dns_log_separates_blocked_and_replies() {
     assert_eq!(cname.value, "<CNAME>");
     let early = lines.iter().find(|l| l.domain == "early.example").unwrap();
     assert_eq!(
-        early.at.format("%m-%d").to_string(),
-        "10-02",
+        (u8::from(early.at.utc().month()), early.at.utc().day()),
+        (10, 2),
         "single-digit day with double space"
     );
 }
 
 #[test]
 fn combined_entries_match_sandbox_network_logs() {
-    let reference = Utc.with_ymd_and_hms(2026, 10, 30, 12, 0, 0).unwrap();
+    let reference = Timestamp::from_ymd_hms(2026, 10, 30, 12, 0, 0).unwrap();
     let firewall = parse_firewall_log(&fixture("firewall-blocked.log"));
     let proxy = parse_proxy_log(&fixture("proxy-access.log"));
     let dns = parse_dns_log(&fixture("dns-proxy.log"), reference);

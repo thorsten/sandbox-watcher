@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use crate::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// Container runtime a sandbox container is managed by.
@@ -82,8 +82,8 @@ pub struct SandboxContainer {
     pub project_slug: String,
     pub image: String,
     pub state: ContainerState,
-    pub created_at: Option<DateTime<Utc>>,
-    pub started_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
+    pub started_at: Option<Timestamp>,
     /// Value of the `sandbox.hash` label: 12 hex characters identifying the
     /// configuration the container was created from.
     pub config_hash: Option<String>,
@@ -177,7 +177,7 @@ pub struct NetworkEntry {
     pub dst_ip: Option<String>,
     pub port: u16,
     pub count: u64,
-    pub last_seen: Option<DateTime<Utc>>,
+    pub last_seen: Option<Timestamp>,
     pub status: NetworkStatus,
 }
 
@@ -185,7 +185,7 @@ pub struct NetworkEntry {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResourceSample {
     pub container_id: String,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub cpu_percent: f64,
     pub memory_used_bytes: u64,
     pub memory_limit_bytes: Option<u64>,
@@ -211,7 +211,7 @@ pub enum RuntimeEventKind {
 /// Lifecycle event emitted by the runtime for a sandbox container.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeEvent {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub container_id: String,
     pub container_name: Option<String>,
     #[serde(flatten)]
@@ -244,9 +244,7 @@ mod tests {
         let json = serde_json::to_string(&RuntimeKind::AppleContainer).unwrap();
         assert_eq!(json, "\"apple-container\"");
         let event = RuntimeEvent {
-            at: DateTime::parse_from_rfc3339("2026-10-30T10:00:00Z")
-                .unwrap()
-                .into(),
+            at: Timestamp::parse_rfc3339("2026-10-30T10:00:00Z").unwrap(),
             container_id: "abc".into(),
             container_name: None,
             kind: RuntimeEventKind::Other("rename".into()),

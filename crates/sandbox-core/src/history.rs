@@ -5,7 +5,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::activity::AgentInsight;
@@ -13,6 +12,7 @@ use crate::files::{FileTouch, merge};
 use crate::host::{Host, parse_container_key};
 use crate::model::{AgentKind, RuntimeKind};
 use crate::overview::Overview;
+use crate::timestamp::{Duration, Timestamp};
 use crate::transcripts::Attribution;
 use crate::usage::Usage;
 
@@ -28,9 +28,9 @@ pub struct SessionRecord {
     pub agent: AgentKind,
     pub command: String,
     pub pid: u32,
-    pub started_at: DateTime<Utc>,
-    pub ended_at: Option<DateTime<Utc>>,
-    pub last_seen_at: DateTime<Utc>,
+    pub started_at: Timestamp,
+    pub ended_at: Option<Timestamp>,
+    pub last_seen_at: Timestamp,
     /// Last usage snapshot of the transcripts this session wrote, counting
     /// the lines written since it started.
     pub usage: Option<Usage>,
@@ -57,9 +57,9 @@ pub enum UsageScope {
 }
 
 impl SessionRecord {
-    pub fn duration_secs(&self, now: DateTime<Utc>) -> i64 {
+    pub fn duration_secs(&self, now: Timestamp) -> i64 {
         (self.ended_at.unwrap_or(now) - self.started_at)
-            .num_seconds()
+            .whole_seconds()
             .max(0)
     }
 }
@@ -70,9 +70,9 @@ pub struct ContainerRecord {
     pub name: String,
     pub project_slug: String,
     pub runtime: RuntimeKind,
-    pub started_at: DateTime<Utc>,
-    pub ended_at: Option<DateTime<Utc>>,
-    pub last_seen_at: DateTime<Utc>,
+    pub started_at: Timestamp,
+    pub ended_at: Option<Timestamp>,
+    pub last_seen_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -129,7 +129,7 @@ impl History {
 
     /// Fold a fresh overview in. Returns whether anything changed besides
     /// `last_seen_at` timestamps (callers may save less often otherwise).
-    pub fn observe(&mut self, overview: &Overview, now: DateTime<Utc>) -> bool {
+    pub fn observe(&mut self, overview: &Overview, now: Timestamp) -> bool {
         let mut changed = false;
         let mut seen_sessions: HashMap<(String, u32), ()> = HashMap::new();
         let mut seen_containers: HashMap<String, ()> = HashMap::new();
@@ -179,7 +179,7 @@ impl History {
                     Some(record) => record.last_seen_at = now,
                     None => {
                         self.sessions.push(SessionRecord {
-                            id: format!("{}:{}:{}", id, s.pid, now.timestamp()),
+                            id: format!("{}:{}:{}", id, s.pid, now.unix()),
                             container_id: id.clone(),
                             container_name: c.container.name.clone(),
                             project_slug: c.container.project_slug.clone(),
@@ -311,7 +311,7 @@ impl History {
     }
 
     /// Drop closed records older than the retention window.
-    pub fn prune(&mut self, retention_days: u64, now: DateTime<Utc>) -> bool {
+    pub fn prune(&mut self, retention_days: u64, now: Timestamp) -> bool {
         let cutoff = now - Duration::days(retention_days as i64);
         let before = self.sessions.len() + self.containers.len();
         self.sessions
@@ -321,7 +321,7 @@ impl History {
         before != self.sessions.len() + self.containers.len()
     }
 
-    pub fn query(&self, query: &HistoryQuery, now: DateTime<Utc>) -> HistoryView {
+    pub fn query(&self, query: &HistoryQuery, now: Timestamp) -> HistoryView {
         let mut sessions: Vec<SessionRecord> = self
             .sessions
             .iter()
@@ -372,7 +372,7 @@ impl History {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HistoryQuery {
-    pub since: DateTime<Utc>,
+    pub since: Timestamp,
     pub project: Option<String>,
     pub agent: Option<AgentKind>,
 }
@@ -400,7 +400,7 @@ impl Aggregate {
         }
     }
 
-    fn absorb(&mut self, s: &SessionRecord, now: DateTime<Utc>) {
+    fn absorb(&mut self, s: &SessionRecord, now: Timestamp) {
         self.sessions += 1;
         self.seconds += s.duration_secs(now);
         if let Some(u) = &s.usage {
@@ -431,8 +431,6 @@ pub struct HistoryView {
 mod tests {
     use std::sync::Arc;
 
-    use chrono::TimeZone;
-
     use super::*;
     use crate::RuntimeAdapter;
     use crate::mock::MockAdapter;
@@ -445,7 +443,7 @@ mod tests {
     #[tokio::test]
     async fn tracks_sessions_and_containers_across_overviews() {
         let mock = MockAdapter::demo();
-        let t0 = Utc.with_ymd_and_hms(2026, 10, 30, 10, 0, 0).unwrap();
+        let t0 = Timestamp::from_ymd_hms(2026, 10, 30, 10, 0, 0).unwrap();
         let mut h = History::default();
         let o1 = snapshot(&mock).await;
         assert!(h.observe(&o1, t0));
@@ -501,7 +499,7 @@ mod tests {
     #[tokio::test]
     async fn close_stale_prune_and_persist() {
         let mock = MockAdapter::demo();
-        let t0 = Utc.with_ymd_and_hms(2026, 10, 1, 10, 0, 0).unwrap();
+        let t0 = Timestamp::from_ymd_hms(2026, 10, 1, 10, 0, 0).unwrap();
         let mut h = History::default();
         h.observe(&snapshot(&mock).await, t0);
         assert!(h.close_stale());
@@ -548,7 +546,7 @@ mod tests {
     #[tokio::test]
     async fn usage_attaches_to_the_attributed_session() {
         let mock = MockAdapter::demo();
-        let t0 = Utc.with_ymd_and_hms(2026, 10, 30, 10, 0, 0).unwrap();
+        let t0 = Timestamp::from_ymd_hms(2026, 10, 30, 10, 0, 0).unwrap();
         let mut h = History::default();
         let o = snapshot(&mock).await;
         h.observe(&o, t0);
@@ -597,7 +595,7 @@ mod tests {
     #[tokio::test]
     async fn shared_transcripts_pool_on_the_newest_candidate() {
         let mock = MockAdapter::demo();
-        let t0 = Utc.with_ymd_and_hms(2026, 10, 30, 10, 0, 0).unwrap();
+        let t0 = Timestamp::from_ymd_hms(2026, 10, 30, 10, 0, 0).unwrap();
         let mut o = snapshot(&mock).await;
         let shop = o
             .containers
@@ -682,7 +680,7 @@ mod tests {
             c.key = format!("devbox/{}", c.container.id);
         }
         let mut h = History::default();
-        h.observe(&o, Utc.with_ymd_and_hms(2026, 10, 30, 10, 0, 0).unwrap());
+        h.observe(&o, Timestamp::from_ymd_hms(2026, 10, 30, 10, 0, 0).unwrap());
         assert!(
             h.containers
                 .iter()
@@ -713,7 +711,7 @@ mod tests {
             c.host = host.clone();
         }
         let pids: Vec<u32> = live.containers[0].sessions.iter().map(|s| s.pid).collect();
-        let t0 = Utc.with_ymd_and_hms(2026, 10, 30, 10, 0, 0).unwrap();
+        let t0 = Timestamp::from_ymd_hms(2026, 10, 30, 10, 0, 0).unwrap();
         let mut h = History::default();
         h.observe(&live, t0);
 

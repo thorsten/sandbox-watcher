@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn greyed_containers_are_not_running() {
         let mut greyed = entry("devbox", "web", 1);
-        greyed.last_seen_at = Some(chrono::Utc::now());
+        greyed.last_seen_at = Some(sandbox_core::timestamp::Timestamp::now());
         let o = overview(vec![entry("local", "api", 0), greyed]);
         assert_eq!(running_containers(&o).count(), 1);
         assert_eq!(quick_list(&o, Language::En).len(), 1);

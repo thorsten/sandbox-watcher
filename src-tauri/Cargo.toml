@@ -15,7 +15,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-chrono.workspace = true
 futures.workspace = true
 sandbox-core = { path = "../crates/sandbox-core" }
 serde.workspace = true

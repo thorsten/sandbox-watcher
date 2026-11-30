@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::endpoints::resolve_remote;
@@ -117,10 +117,7 @@ pub enum HostState {
     Disabled,
     Connecting,
     Connected,
-    Unreachable {
-        reason: String,
-        since: DateTime<Utc>,
-    },
+    Unreachable { reason: String, since: Timestamp },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -424,7 +421,7 @@ mod tests {
     fn host_state_serialises_for_the_ui() {
         let s = HostState::Unreachable {
             reason: "x".into(),
-            since: chrono::Utc::now(),
+            since: Timestamp::now(),
         };
         let json = serde_json::to_value(&s).unwrap();
         assert_eq!(json["state"], "unreachable");

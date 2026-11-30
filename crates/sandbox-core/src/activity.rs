@@ -9,7 +9,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use chrono::{DateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -17,6 +16,7 @@ use crate::adapter::{ExecRequest, RuntimeAdapter};
 use crate::files::FileTouch;
 use crate::model::{AgentKind, MountRole, Session};
 use crate::mounts::classify;
+use crate::timestamp::Timestamp;
 pub use crate::transcripts::TRANSCRIPT_SENTINEL;
 use crate::transcripts::{
     Attribution, Coverage, ListedTranscript, SLACK, SessionDiscovery, SessionStart,
@@ -164,7 +164,7 @@ pub enum ActivityEventKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActivityEvent {
-    pub at: Option<DateTime<Utc>>,
+    pub at: Option<Timestamp>,
     pub kind: ActivityEventKind,
     /// Short label: tool name, "Claude", "You".
     pub label: String,
@@ -179,7 +179,7 @@ pub struct AgentActivity {
     pub agent: AgentKind,
     /// Path of the transcript inside the container.
     pub source: String,
-    pub updated_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<Timestamp>,
     pub events: Vec<ActivityEvent>,
     /// Tool call that has no result yet: what the agent is doing now.
     pub in_flight: Option<ActivityEvent>,
@@ -253,12 +253,11 @@ fn tool_detail(name: &str, input: &Value) -> String {
     truncate(&detail, 160)
 }
 
-pub(crate) fn timestamp_of(value: &Value) -> Option<DateTime<Utc>> {
+pub(crate) fn timestamp_of(value: &Value) -> Option<Timestamp> {
     value
         .get("timestamp")
         .and_then(Value::as_str)
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(Into::into)
+        .and_then(Timestamp::parse_rfc3339)
 }
 
 /// Parse the tail of a Claude Code session transcript (JSON lines). The
@@ -454,7 +453,7 @@ pub(crate) fn transcript_events(agent: AgentKind, text: &str) -> Vec<ActivityEve
 
 fn push_text(
     events: &mut Vec<ActivityEvent>,
-    at: Option<DateTime<Utc>>,
+    at: Option<Timestamp>,
     kind: ActivityEventKind,
     label: &str,
     text: &str,
@@ -473,7 +472,7 @@ fn push_text(
 
 fn push_result(
     events: &mut Vec<ActivityEvent>,
-    at: Option<DateTime<Utc>>,
+    at: Option<Timestamp>,
     id: Option<&str>,
     body: &str,
     is_error: bool,
@@ -820,10 +819,10 @@ fn pi_events(text: &str) -> Vec<ActivityEvent> {
 // OpenCode storage dump (M:/P: lines)
 // ---------------------------------------------------------------------------
 
-pub(crate) fn ms_to_time(value: Option<&Value>) -> Option<DateTime<Utc>> {
+pub(crate) fn ms_to_time(value: Option<&Value>) -> Option<Timestamp> {
     value
         .and_then(Value::as_i64)
-        .and_then(|ms| Utc.timestamp_millis_opt(ms).single())
+        .and_then(Timestamp::from_unix_millis)
 }
 
 fn opencode_tool_detail(tool: &str, input: &Value) -> String {
@@ -856,7 +855,7 @@ pub fn parse_opencode_dump(text: &str) -> Vec<ActivityEvent> {
 
 fn opencode_events(text: &str) -> Vec<ActivityEvent> {
     let mut events = Vec::new();
-    let mut roles: HashMap<String, (String, Option<DateTime<Utc>>)> = HashMap::new();
+    let mut roles: HashMap<String, (String, Option<Timestamp>)> = HashMap::new();
     for line in text.lines() {
         if let Some(json) = line.strip_prefix("M:") {
             let Ok(m) = serde_json::from_str::<Value>(json) else {
@@ -1018,7 +1017,7 @@ pub struct SessionProcesses {
     pub session: Session,
     /// When the session process started, on the container's clock.
     #[serde(default)]
-    pub started_at: Option<DateTime<Utc>>,
+    pub started_at: Option<Timestamp>,
     /// Processes below the session, pre-order with depth.
     pub tree: Vec<ProcessInfo>,
     /// Commands executing right now (leaves), newest first.
@@ -1028,7 +1027,7 @@ pub struct SessionProcesses {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContainerActivity {
     pub container_id: String,
-    pub collected_at: DateTime<Utc>,
+    pub collected_at: Timestamp,
     pub sessions: Vec<SessionProcesses>,
     pub agents: Vec<AgentActivity>,
     pub working_tree: Option<WorkingTree>,
@@ -1052,14 +1051,14 @@ struct TranscriptView {
     facts: TranscriptFacts,
     /// Start of the attributed session(s), less slack: usage since then is
     /// the session's own.
-    since: Option<DateTime<Utc>>,
+    since: Option<Timestamp>,
     /// The transcript began before the attributed session(s) started.
     began_before: bool,
 }
 
 /// Earliest known start among `pids`; `None` when any of them is unknown.
-fn earliest_start(starts: &[SessionStart], pids: &[u32]) -> Option<DateTime<Utc>> {
-    let mut earliest: Option<DateTime<Utc>> = None;
+fn earliest_start(starts: &[SessionStart], pids: &[u32]) -> Option<Timestamp> {
+    let mut earliest: Option<Timestamp> = None;
     for pid in pids {
         let start = starts.iter().find(|s| s.pid == *pid)?.started_at?;
         earliest = Some(earliest.map_or(start, |e| e.min(start)));
@@ -1267,7 +1266,7 @@ pub async fn collect(
     scope: &str,
     sessions: &[Session],
     discovery: &SessionDiscovery,
-    now: DateTime<Utc>,
+    now: Timestamp,
     prices: &PriceTable,
     cache: &TranscriptCache,
 ) -> ContainerActivity {
@@ -1606,7 +1605,7 @@ P:{"id":"prt_5","messageID":"msg_2","type":"tool","callID":"call_b","tool":"edit
             "sandbox-web-shop",
             &probe.sessions,
             &probe.discovery,
-            Utc::now(),
+            Timestamp::now(),
             &crate::usage::default_prices(),
             &cache,
         )
@@ -1616,7 +1615,7 @@ P:{"id":"prt_5","messageID":"msg_2","type":"tool","callID":"call_b","tool":"edit
         assert_eq!(activity.sessions[0].running_now.len(), 1);
         assert_eq!(
             activity.sessions[0].started_at.unwrap().to_rfc3339(),
-            "2026-10-30T09:43:20+00:00",
+            "2026-10-30T09:43:20Z",
             "from the container's clock"
         );
         assert_eq!(activity.agents.len(), 1);
@@ -1721,7 +1720,7 @@ P:{"id":"prt_5","messageID":"msg_2","type":"tool","callID":"call_b","tool":"edit
             "k",
             &sessions,
             &discovery_for(&adapter, "sandbox-web-shop", &sessions).await,
-            Utc::now(),
+            Timestamp::now(),
             &prices,
             &cache,
         )
@@ -1766,7 +1765,7 @@ P:{"id":"prt_5","messageID":"msg_2","type":"tool","callID":"call_b","tool":"edit
             "k",
             &sessions,
             &discovery_for(&adapter, "sandbox-web-shop", &sessions).await,
-            Utc::now(),
+            Timestamp::now(),
             &prices,
             &cache,
         )
@@ -1775,7 +1774,7 @@ P:{"id":"prt_5","messageID":"msg_2","type":"tool","callID":"call_b","tool":"edit
         assert!(activity.agents.is_empty(), "{:?}", activity.agents);
         assert_eq!(
             activity.sessions[0].started_at.unwrap().to_rfc3339(),
-            "2026-10-30T10:16:40+00:00"
+            "2026-10-30T10:16:40Z"
         );
         let insights = collect_insights(
             &adapter,
@@ -1824,7 +1823,7 @@ P:{"id":"prt_5","messageID":"msg_2","type":"tool","callID":"call_b","tool":"edit
             "k",
             &sessions,
             &discovery_for(&adapter, "sandbox-web-shop", &sessions).await,
-            Utc::now(),
+            Timestamp::now(),
             &prices,
             &cache,
         )

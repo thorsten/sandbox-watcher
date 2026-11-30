@@ -15,7 +15,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use sandbox_core::history::{History, HistoryQuery, HistoryView};
 use sandbox_core::host::{Host, parse_container_key};
 use sandbox_core::i18n::Language;
@@ -31,6 +30,7 @@ use sandbox_core::remote::{HostState, HostStatus};
 use sandbox_core::remote_hosts::RemoteSession;
 use sandbox_core::settings::Settings;
 use sandbox_core::stats_hub::{StatsHub, StatsSet};
+use sandbox_core::timestamp::Timestamp;
 use sandbox_core::transcripts::TranscriptCache;
 use sandbox_core::{CommandError, RuntimeAdapter};
 use tauri::{AppHandle, Emitter};
@@ -84,7 +84,7 @@ impl Watcher {
             .map(History::load)
             .unwrap_or_default();
         history.close_stale();
-        history.prune(settings.history_retention_days, Utc::now());
+        history.prune(settings.history_retention_days, Timestamp::now());
         let mock = std::env::var("SANDBOX_WATCHER_MOCK").is_ok_and(|v| v == "1" || v == "true");
         let mode = if mock {
             Mode::Mock(vec![
@@ -215,7 +215,7 @@ impl Watcher {
         self.history
             .lock()
             .expect("history poisoned")
-            .query(query, Utc::now())
+            .query(query, Timestamp::now())
     }
 
     pub fn clear_history(&self) {
@@ -370,7 +370,7 @@ impl Watcher {
 
         // History: fold the snapshot in, then attach usage for agent sessions.
         if settings.history_enabled {
-            let now = Utc::now();
+            let now = Timestamp::now();
             let mut changed = {
                 let mut history = self.history.lock().expect("history poisoned");
                 let changed = history.observe(&overview, now);
@@ -396,8 +396,12 @@ impl Watcher {
         // Network logs: one exec per container, on their own interval,
         // published separately. In between the last report stays.
         if network {
-            let reports = collect_all_network(&self.adapters(), &overview, Utc::now()).await;
-            let counts = recent_blocked(&reports, Utc::now(), settings.blocked_burst_window_secs);
+            let reports = collect_all_network(&self.adapters(), &overview, Timestamp::now()).await;
+            let counts = recent_blocked(
+                &reports,
+                Timestamp::now(),
+                settings.blocked_burst_window_secs,
+            );
             {
                 let mut previous_counts =
                     self.blocked_counts.lock().expect("blocked counts poisoned");

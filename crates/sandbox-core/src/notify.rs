@@ -5,7 +5,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::host::Host;
@@ -15,6 +14,7 @@ use crate::network::NetworkReport;
 use crate::overview::{ContainerOverview, Overview};
 use crate::remote::HostState;
 use crate::settings::NotificationSettings;
+use crate::timestamp::{Duration, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -251,7 +251,7 @@ pub fn diff(
 /// these to detect a burst.
 pub fn recent_blocked(
     reports: &[NetworkReport],
-    now: DateTime<Utc>,
+    now: Timestamp,
     window_secs: u64,
 ) -> HashMap<String, u64> {
     let since = now - Duration::seconds(window_secs as i64);
@@ -452,7 +452,7 @@ mod tests {
             before.containers[i1].container.config_hash.clone();
         let mut after = before.clone();
         after.containers[i2].container.config_hash = Some("ffffffffffff".into());
-        after.containers[i2].container.started_at = Some(Utc::now());
+        after.containers[i2].container.started_at = Some(Timestamp::now());
         let n = diff(
             &before,
             &after,
@@ -591,7 +591,7 @@ mod tests {
         }];
         let before = overview_with(vec![c.clone()]);
         let mut gone = c.clone();
-        gone.last_seen_at = Some(chrono::Utc::now());
+        gone.last_seen_at = Some(Timestamp::now());
         gone.sessions.clear();
         let during = overview_with(vec![gone.clone()]);
         assert!(
@@ -621,7 +621,7 @@ mod tests {
         let b = remote(running("c2", "billing"), "devbox");
         let before = overview_with(vec![a.clone(), b]);
         let mut greyed = a;
-        greyed.last_seen_at = Some(chrono::Utc::now());
+        greyed.last_seen_at = Some(Timestamp::now());
         let during = overview_with(vec![greyed]);
         assert!(
             diff(

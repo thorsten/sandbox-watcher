@@ -5,13 +5,13 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, TimeZone, Utc};
 use serde_json::Value;
 
 use crate::model::{
     ContainerDetails, ContainerState, Mount, MountRole, PortBinding, Readiness, SandboxContainer,
 };
 use crate::sandbox::{HASH_LABEL, PROJECT_LABEL};
+use crate::timestamp::Timestamp;
 use crate::{Error, Result};
 
 fn labels_of(value: &Value) -> BTreeMap<String, String> {
@@ -36,13 +36,13 @@ fn strip_localhost(image: &str) -> String {
         .to_string()
 }
 
-fn rfc3339(value: &Value) -> Option<DateTime<Utc>> {
+fn rfc3339(value: &Value) -> Option<Timestamp> {
     let s = value.as_str()?;
     // Docker reports "0001-01-01T00:00:00Z" for "never started".
     if s.starts_with("0001-") {
         return None;
     }
-    DateTime::parse_from_rfc3339(s).ok().map(Into::into)
+    Timestamp::parse_rfc3339(s)
 }
 
 /// One entry of `GET /containers/json`. Returns `Ok(None)` for containers
@@ -61,9 +61,7 @@ pub fn container_summary(entry: &Value) -> Result<Option<SandboxContainer>> {
         .and_then(Value::as_str)
         .map(strip_name)
         .unwrap_or_else(|| id.chars().take(12).collect());
-    let created_at = entry["Created"]
-        .as_i64()
-        .and_then(|t| Utc.timestamp_opt(t, 0).single());
+    let created_at = entry["Created"].as_i64().and_then(Timestamp::from_unix);
     Ok(Some(SandboxContainer {
         id: id.to_string(),
         name,

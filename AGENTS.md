@@ -75,6 +75,11 @@ decisions are in `docs/adr/`. Read both before changing architecture.
   `SANDBOX_WATCHER_UPDATE_CONTRACTS=1 cargo test -p sandbox-core --test contracts`
   and commit the fixtures. A new bridged type needs a sample for every
   variant and both states of every `Option`. See `docs/CHECKS.md`.
+- **Points in time are `Timestamp`** (`crates/sandbox-core/src/timestamp.rs`),
+  durations its `Duration`. It wraps the `time` crate and owns the wire
+  format: RFC 3339 in UTC with `Z`, which the history file and
+  `fixtures/contracts/` rely on. No other date type in the model, and no
+  `chrono` (unmaintained, RUSTSEC-2026-0543).
 - **Every user-visible string goes through the dictionaries.** In the
   webview, `t()`/`tx()` from `src/i18n` with a key in `en.ts` and the same
   key in `de.ts` (`tsc` fails otherwise); whole sentences, never fragments.

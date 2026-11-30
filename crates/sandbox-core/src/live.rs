@@ -375,7 +375,7 @@ impl LiveRuntime {
         let listener = self.listener.lock().expect("listener poisoned").clone()?;
         Some(Arc::new(move || {
             listener(RuntimeEvent {
-                at: chrono::Utc::now(),
+                at: crate::timestamp::Timestamp::now(),
                 container_id: String::new(),
                 container_name: None,
                 kind: RuntimeEventKind::Created,
@@ -490,7 +490,7 @@ impl LiveRuntime {
 mod tests {
     use std::time::Duration;
 
-    use chrono::Utc;
+    use crate::timestamp::Timestamp;
     use tokio::sync::mpsc;
 
     use super::*;
@@ -499,7 +499,7 @@ mod tests {
 
     fn event(kind: RuntimeEventKind) -> RuntimeEvent {
         RuntimeEvent {
-            at: Utc::now(),
+            at: Timestamp::now(),
             container_id: "c".into(),
             container_name: None,
             kind,
@@ -650,7 +650,7 @@ mod tests {
     fn unreachable_host_keeps_last_snapshot_greyed() {
         let mut c = test_container("devbox/c1");
         c.last_seen_at = None;
-        let since = chrono::Utc::now();
+        let since = crate::timestamp::Timestamp::now();
         let kept = stale_snapshot(&[c], since);
         assert_eq!(kept[0].last_seen_at, Some(since));
         assert!(

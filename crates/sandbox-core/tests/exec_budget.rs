@@ -10,12 +10,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chrono::Utc;
 use sandbox_core::RuntimeAdapter;
 use sandbox_core::adapter::ContainerFilter;
 use sandbox_core::mock::MockAdapter;
 use sandbox_core::overview::{DataSource, HostedAdapter, load_many};
 use sandbox_core::refresh::{collect_all_insights, collect_all_network};
+use sandbox_core::timestamp::Timestamp;
 use sandbox_core::transcripts::TranscriptCache;
 use sandbox_core::usage::default_prices;
 
@@ -47,7 +47,7 @@ async fn cycle(mock: &MockAdapter, cache: &TranscriptCache, network: bool) {
     };
     collect_all_insights(&overview, &resolve, cache, &default_prices()).await;
     if network {
-        collect_all_network(&[hosted], &overview, Utc::now()).await;
+        collect_all_network(&[hosted], &overview, Timestamp::now()).await;
     }
 }
 

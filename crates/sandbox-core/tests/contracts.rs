@@ -17,7 +17,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use chrono::{DateTime, TimeZone, Utc};
 use sandbox_core::actions::{StopFailure, StopReport, StopResult};
 use sandbox_core::activity::{
     ActivityEvent, ActivityEventKind, AgentActivity, ContainerActivity, ProcessInfo,
@@ -49,6 +48,7 @@ use sandbox_core::remote::{HostState, HostStatus};
 use sandbox_core::settings::{
     LanguageChoice, NotificationSettings, RemoteHost, Settings, TerminalChoice, Theme,
 };
+use sandbox_core::timestamp::Timestamp;
 use sandbox_core::transcripts::{Attribution, Coverage, Evidence};
 use sandbox_core::turns::{Turn, TurnReport};
 use sandbox_core::usage::{CostSource, ModelPrice, Usage};
@@ -107,8 +107,8 @@ where
     check_fixture(name, &json!({ "type": name, "samples": documents }));
 }
 
-fn at(second: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 30, 10, 0, second).unwrap()
+fn at(second: u8) -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 10, 30, 10, 0, second).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -641,7 +641,7 @@ fn activity_events() -> Vec<ActivityEvent> {
         .into_iter()
         .enumerate()
         .map(|(i, kind)| ActivityEvent {
-            at: (i.is_multiple_of(2)).then(|| at(i as u32)),
+            at: (i.is_multiple_of(2)).then(|| at(i as u8)),
             kind,
             label: "Read".into(),
             detail: "/Users/dev/projects/web-shop/src/cart.ts".into(),
@@ -737,7 +737,7 @@ fn container_activities() -> Vec<ContainerActivity> {
                     .enumerate()
                     .map(|(j, agent)| SessionProcesses {
                         session: session(agent, 4000 + j as u32),
-                        started_at: (j.is_multiple_of(2)).then(|| at(j as u32)),
+                        started_at: (j.is_multiple_of(2)).then(|| at(j as u8)),
                         tree: if full { process_infos() } else { vec![] },
                         running_now: if full {
                             process_infos()[1..].to_vec()
@@ -771,8 +771,8 @@ fn turn_reports() -> Vec<TurnReport> {
                     Turn {
                         index: i,
                         prompt: "Fix the cart total rounding bug".into(),
-                        started_at: full.then(|| at(i as u32)),
-                        ended_at: full.then(|| at(i as u32 + 1)),
+                        started_at: full.then(|| at(i as u8)),
+                        ended_at: full.then(|| at(i as u8 + 1)),
                         usage: full.then(|| usages[i % usages.len()].clone()),
                         tool_calls: 4,
                         tool_errors: 1,
@@ -1064,7 +1064,7 @@ fn runtime_events() -> Vec<RuntimeEvent> {
         .into_iter()
         .enumerate()
         .map(|(i, kind)| RuntimeEvent {
-            at: at(i as u32),
+            at: at(i as u8),
             container_id: format!("{i:0>64}"),
             container_name: (i.is_multiple_of(2)).then(|| format!("sandbox-project-{i}")),
             kind,

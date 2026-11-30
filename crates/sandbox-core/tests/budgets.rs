@@ -21,8 +21,8 @@ mod scenarios;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use sandbox_core::RuntimeAdapter;
+use sandbox_core::timestamp::Timestamp;
 use sandbox_core::transcripts::{CHUNK_BYTES, TranscriptCache};
 
 // ---------------------------------------------------------------------------
@@ -157,7 +157,7 @@ async fn an_appended_line_costs_one_read_and_an_idle_refresh_none() {
 
 #[test]
 fn history_stays_under_a_kilobyte_per_record() {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let history = scenarios::history_with(LARGE_HISTORY, now);
     let bytes = serde_json::to_string(&history).unwrap().len();
     let per_record = bytes / LARGE_HISTORY;
@@ -236,7 +236,7 @@ fn wall_clock_budgets() {
         OVERVIEW_MANY,
     );
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     let overview = scenarios::synthetic_overview(50, now);
     let mut history = scenarios::history_with(LARGE_HISTORY, now);
     history.observe(&overview, now);

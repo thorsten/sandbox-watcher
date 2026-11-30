@@ -3,7 +3,6 @@
 //! request only, never on the regular refresh; the per-agent parsers of
 //! `activity`, `files` and `usage` do the actual reading.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -12,6 +11,7 @@ use crate::activity::{
 };
 use crate::files::{FileTouch, aggregate, parse_events};
 use crate::model::AgentKind;
+use crate::timestamp::Timestamp;
 use crate::usage::{
     PriceTable, Usage, claude_call, claude_usage_from_calls, codex_totals, codex_usage_between,
     parse_opencode_usage, parse_pi_usage,
@@ -38,9 +38,9 @@ pub struct Turn {
     pub index: usize,
     /// What the user typed, one line, truncated.
     pub prompt: String,
-    pub started_at: Option<DateTime<Utc>>,
+    pub started_at: Option<Timestamp>,
     /// Time of the last line belonging to the turn.
-    pub ended_at: Option<DateTime<Utc>>,
+    pub ended_at: Option<Timestamp>,
     pub usage: Option<Usage>,
     pub tool_calls: u32,
     pub tool_errors: u32,
@@ -86,15 +86,15 @@ pub fn turns_command(agent: AgentKind, source: &str) -> Option<Vec<String>> {
 /// Lines of one turn while splitting.
 struct Chunk<'a> {
     prompt: String,
-    started_at: Option<DateTime<Utc>>,
-    ended_at: Option<DateTime<Utc>>,
+    started_at: Option<Timestamp>,
+    ended_at: Option<Timestamp>,
     lines: Vec<&'a str>,
     /// OpenCode: the user message whose text part becomes the prompt.
     message_id: Option<String>,
 }
 
 impl<'a> Chunk<'a> {
-    fn new(prompt: String, at: Option<DateTime<Utc>>) -> Self {
+    fn new(prompt: String, at: Option<Timestamp>) -> Self {
         Self {
             prompt,
             started_at: at,
@@ -104,7 +104,7 @@ impl<'a> Chunk<'a> {
         }
     }
 
-    fn push(&mut self, line: &'a str, at: Option<DateTime<Utc>>) {
+    fn push(&mut self, line: &'a str, at: Option<Timestamp>) {
         self.lines.push(line);
         if at.is_some() && (self.ended_at.is_none() || at > self.ended_at) {
             self.ended_at = at;
@@ -393,10 +393,7 @@ mod tests {
         let first = &r.turns[0];
         assert_eq!(first.index, 1);
         assert_eq!(first.prompt, "Fix the rounding bug");
-        assert_eq!(
-            first.ended_at.unwrap().to_rfc3339(),
-            "2026-10-30T10:01:00+00:00"
-        );
+        assert_eq!(first.ended_at.unwrap().to_rfc3339(), "2026-10-30T10:01:00Z");
         let u = first.usage.as_ref().unwrap();
         assert_eq!((u.input_tokens, u.output_tokens, u.turns), (30, 12, 2));
         assert_eq!(u.cost_source, CostSource::Estimated);
@@ -496,7 +493,7 @@ P:{"id":"p2","messageID":"msg_2","type":"tool","tool":"edit","callID":"c1","stat
         assert_eq!(t.tool_calls, 1);
         assert_eq!(t.usage.as_ref().unwrap().cost_usd, Some(0.002));
         assert_eq!(t.files[0].path, "/w/a.ts");
-        assert_eq!(t.ended_at.unwrap().timestamp(), 1761818460);
+        assert_eq!(t.ended_at.unwrap().unix(), 1761818460);
     }
 
     #[test]

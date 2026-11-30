@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{TimeZone, Utc};
 use futures::StreamExt;
 use futures::stream::BoxStream;
 use tokio::sync::broadcast;
@@ -22,6 +21,7 @@ use crate::model::{
 };
 use crate::network::{NETWORK_SENTINEL, NetworkSource};
 use crate::sandbox::{CONTAINER_TOOLS_PATH, HASH_LABEL, PROBE_SENTINEL, PROJECT_LABEL};
+use crate::timestamp::Timestamp;
 use crate::transcripts::{CHUNK_BYTES, CHUNK_SENTINEL};
 use crate::turns::TURNS_SENTINEL;
 use crate::{Error, Result};
@@ -217,7 +217,7 @@ pub fn mock_container(slug: &str, instance: u32, state: &str, hash: &str) -> Moc
     labels.insert(PROJECT_LABEL.to_string(), slug.to_string());
     labels.insert(HASH_LABEL.to_string(), hash.to_string());
     let container_state = ContainerState::parse(state);
-    let started = Utc.with_ymd_and_hms(2026, 10, 30, 8, 0, 0).single();
+    let started = Timestamp::from_ymd_hms(2026, 10, 30, 8, 0, 0);
     MockContainer {
         details: ContainerDetails {
             container: SandboxContainer {
@@ -509,11 +509,11 @@ P|4300|1|420000|1500|zsh -l\n");
             .find(id)
             .ok_or_else(|| Error::ContainerNotFound(id.into()))?;
         // Vary with time so demo sparklines move.
-        let t = Utc::now().timestamp() as f64;
+        let t = Timestamp::now().unix() as f64;
         let wave = (t / 7.0).sin() * 0.5 + 0.5;
         Ok(ResourceSample {
             container_id: c.details.container.id,
-            at: Utc::now(),
+            at: Timestamp::now(),
             cpu_percent: 5.0 + wave * 60.0,
             memory_used_bytes: (400.0 + wave * 300.0) as u64 * 1024 * 1024,
             memory_limit_bytes: Some(4 * 1024 * 1024 * 1024),
@@ -560,7 +560,7 @@ P|4300|1|420000|1500|zsh -l\n");
         c.details.container.state = ContainerState::Exited;
         c.details.container.started_at = None;
         let event = RuntimeEvent {
-            at: Utc::now(),
+            at: Timestamp::now(),
             container_id: c.details.container.id.clone(),
             container_name: Some(c.details.container.name.clone()),
             kind: RuntimeEventKind::Stopped,
@@ -624,7 +624,7 @@ pub fn demo_diagnostics(app_version: &str) -> crate::diagnostics::DiagnosticsRep
         outcome,
     };
     DiagnosticsReport {
-        generated_at: Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap(),
+        generated_at: Timestamp::from_ymd_hms(2026, 11, 1, 12, 0, 0).unwrap(),
         app_version: app_version.into(),
         environment: EnvironmentReport {
             os: "macos".into(),

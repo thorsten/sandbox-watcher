@@ -14,7 +14,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use sandbox_core::CommandError;
 use sandbox_core::actions::{
     MacTerminal, STOP_TIMEOUT, StopReport, TerminalLaunch, custom_terminal_launch,
@@ -39,6 +38,7 @@ use sandbox_core::overview::Overview;
 use sandbox_core::remote::HostStatus;
 use sandbox_core::runner::CommandRunner;
 use sandbox_core::settings::{Settings, TerminalChoice};
+use sandbox_core::timestamp::Timestamp;
 use sandbox_core::turns::TurnReport;
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
@@ -147,7 +147,7 @@ async fn get_activity(
         &container_key,
         &sessions,
         &discovery,
-        Utc::now(),
+        Timestamp::now(),
         &prices,
         state.transcripts(),
     )
@@ -459,8 +459,8 @@ fn get_history(
     agent: Option<AgentKind>,
 ) -> HistoryView {
     let since = match since_hours {
-        Some(h) => Utc::now() - chrono::Duration::hours(h as i64),
-        None => chrono::DateTime::<Utc>::MIN_UTC,
+        Some(h) => Timestamp::now() - sandbox_core::timestamp::Duration::hours(h as i64),
+        None => Timestamp::MIN,
     };
     state.history_view(&HistoryQuery {
         since,

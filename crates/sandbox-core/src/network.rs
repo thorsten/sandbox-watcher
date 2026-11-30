@@ -8,7 +8,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use chrono::{DateTime, Datelike, Duration, NaiveDateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{ExecRequest, RuntimeAdapter};
@@ -16,6 +15,7 @@ use crate::model::{NetworkEntry, NetworkStatus, SandboxContainer};
 use crate::sandbox::{
     CONTAINER_TOOLS_PATH, DNS_LOG_PATH, FIREWALL_LOG_PATH, PROXY_ACCESS_LOG_PATH,
 };
+use crate::timestamp::{Duration, Timestamp};
 
 /// Log files sandbox exposes via `network diagnostic <source>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -140,7 +140,7 @@ pub fn parse_logs(output: &str) -> BTreeMap<NetworkSource, std::result::Result<S
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetworkReport {
     pub container_id: String,
-    pub collected_at: DateTime<Utc>,
+    pub collected_at: Timestamp,
     pub entries: Vec<NetworkEntry>,
     /// Sources that returned content none of our parsers understood. A sign
     /// that the sandbox release in the container is newer than we tested.
@@ -155,7 +155,7 @@ pub struct NetworkReport {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlockedRequest {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub dst_ip: String,
     pub dst_port: u16,
 }
@@ -169,13 +169,12 @@ fn split_ip_port(token: &str) -> Option<(&str, u16)> {
     Some((ip, port))
 }
 
-fn epoch_seconds(value: &str) -> Option<DateTime<Utc>> {
+fn epoch_seconds(value: &str) -> Option<Timestamp> {
     let secs: f64 = value.parse().ok()?;
     if !secs.is_finite() || secs < 0.0 {
         return None;
     }
-    Utc.timestamp_millis_opt((secs * 1000.0).round() as i64)
-        .single()
+    Timestamp::from_unix_millis((secs * 1000.0).round() as i64)
 }
 
 /// Parse tcpdump IPv4 lines: `<epoch> IP <src>.<port> > <dst>.<port>: ...`.
@@ -209,7 +208,7 @@ pub fn parse_firewall_log(raw: &str) -> Vec<BlockedRequest> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProxyRequest {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub domain: String,
     pub port: u16,
     pub status: NetworkStatus,
@@ -269,34 +268,62 @@ pub fn parse_proxy_log(raw: &str) -> Vec<ProxyRequest> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DnsLine {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub domain: String,
     /// `reply X is <value>`: the value. `config X is <value>`: the value.
     pub value: String,
     pub blocked: bool,
 }
 
+/// Month number for a syslog month name, abbreviated or in full, any case.
+fn month_number(name: &str) -> Option<u8> {
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    let name = name.to_ascii_lowercase();
+    let index = MONTHS
+        .iter()
+        .position(|full| name == *full || name == full[..3])?;
+    Some(index as u8 + 1)
+}
+
 /// Parse a syslog timestamp like `Feb 16 14:11:39` using the reference year.
 /// Dates more than a day in the future roll back one year.
-pub fn parse_syslog_timestamp(fields: &[&str], reference: DateTime<Utc>) -> Option<DateTime<Utc>> {
+pub fn parse_syslog_timestamp(fields: &[&str], reference: Timestamp) -> Option<Timestamp> {
     let [month, day, time] = fields else {
         return None;
     };
-    let parse = |year: i32| {
-        NaiveDateTime::parse_from_str(&format!("{year} {month} {day} {time}"), "%Y %b %d %H:%M:%S")
-            .ok()
-            .map(|naive| Utc.from_utc_datetime(&naive))
+    let month = month_number(month)?;
+    let day: u8 = day.parse().ok()?;
+    let mut clock = time.split(':').map(|part| part.parse::<u8>().ok());
+    let (Some(Some(hour)), Some(Some(minute)), Some(Some(second)), None) =
+        (clock.next(), clock.next(), clock.next(), clock.next())
+    else {
+        return None;
     };
-    let candidate = parse(reference.year())?;
+    let parse = |year: i32| Timestamp::from_ymd_hms(year, month, day, hour, minute, second);
+    let year = reference.utc().year();
+    let candidate = parse(year)?;
     if candidate > reference + Duration::days(1) {
-        parse(reference.year() - 1)
+        parse(year - 1)
     } else {
         Some(candidate)
     }
 }
 
 /// Parse dnsmasq `reply` and `config` lines.
-pub fn parse_dns_log(raw: &str, reference: DateTime<Utc>) -> Vec<DnsLine> {
+pub fn parse_dns_log(raw: &str, reference: Timestamp) -> Vec<DnsLine> {
     raw.lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split_whitespace().collect();
@@ -327,7 +354,7 @@ fn is_ip(value: &str) -> bool {
 
 /// Most recent domain seen for each IP.
 pub fn ip_to_domain(lines: &[DnsLine]) -> HashMap<String, String> {
-    let mut latest: HashMap<String, (DateTime<Utc>, String)> = HashMap::new();
+    let mut latest: HashMap<String, (Timestamp, String)> = HashMap::new();
     for line in lines.iter().filter(|l| !l.blocked && is_ip(&l.value)) {
         let entry = latest
             .entry(line.value.clone())
@@ -349,11 +376,11 @@ pub fn ip_to_domain(lines: &[DnsLine]) -> HashMap<String, String> {
 #[derive(Default)]
 struct Agg {
     count: u64,
-    last_seen: Option<DateTime<Utc>>,
+    last_seen: Option<Timestamp>,
 }
 
 impl Agg {
-    fn add(&mut self, at: DateTime<Utc>) {
+    fn add(&mut self, at: Timestamp) {
         self.count += 1;
         self.last_seen = Some(self.last_seen.map_or(at, |s| s.max(at)));
     }
@@ -485,7 +512,7 @@ fn has_content(raw: &str) -> bool {
 pub async fn collect(
     adapter: &Arc<dyn RuntimeAdapter>,
     container: &SandboxContainer,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> NetworkReport {
     let id = container.id.as_str();
     let logs = match adapter
@@ -537,7 +564,7 @@ pub async fn collect(
 pub async fn collect_all(
     adapter: &Arc<dyn RuntimeAdapter>,
     containers: &[SandboxContainer],
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<NetworkReport> {
     let running = containers.iter().filter(|c| c.state.is_running());
     futures::future::join_all(running.map(|c| collect(adapter, c, now))).await
@@ -547,19 +574,33 @@ pub async fn collect_all(
 mod tests {
     use super::*;
 
-    fn reference() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 10, 30, 12, 0, 0).unwrap()
+    fn reference() -> Timestamp {
+        Timestamp::from_ymd_hms(2026, 10, 30, 12, 0, 0).unwrap()
     }
 
     #[test]
     fn syslog_timestamps_use_reference_year_and_roll_back() {
         let at = parse_syslog_timestamp(&["Oct", "30", "08:00:05"], reference()).unwrap();
-        assert_eq!(at.to_rfc3339(), "2026-10-30T08:00:05+00:00");
+        assert_eq!(at.to_rfc3339(), "2026-10-30T08:00:05Z");
         // December in a January log belongs to the previous year.
-        let jan = Utc.with_ymd_and_hms(2027, 1, 2, 0, 0, 0).unwrap();
+        let jan = Timestamp::from_ymd_hms(2027, 1, 2, 0, 0, 0).unwrap();
         let at = parse_syslog_timestamp(&["Dec", "31", "23:00:00"], jan).unwrap();
-        assert_eq!(at.year(), 2026);
+        assert_eq!(at.utc().year(), 2026);
         assert!(parse_syslog_timestamp(&["nope"], reference()).is_none());
+        let full = parse_syslog_timestamp(&["october", "2", "8:00:05"], reference()).unwrap();
+        assert_eq!(full.to_rfc3339(), "2026-10-02T08:00:05Z");
+        for bad in [
+            ["Okt", "30", "08:00:05"],
+            ["Oct", "32", "08:00:05"],
+            ["Oct", "30", "08:00"],
+            ["Oct", "30", "08:00:05:01"],
+            ["Oct", "30", "25:00:05"],
+        ] {
+            assert!(
+                parse_syslog_timestamp(&bad, reference()).is_none(),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]
@@ -588,7 +629,7 @@ mod tests {
             parse_firewall_log("1761810001.5 IP 172.17.0.2.51234 > 93.184.216.34.443: Flags [S]");
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].dst_port, 443);
-        assert_eq!(r[0].at.timestamp_millis(), 1_761_810_001_500);
+        assert_eq!(r[0].at.unix_millis(), 1_761_810_001_500);
     }
 
     #[test]
@@ -641,7 +682,7 @@ mod collect_tests {
             .list_containers(&ContainerFilter::all())
             .await
             .unwrap();
-        let now = Utc.with_ymd_and_hms(2026, 10, 30, 12, 0, 0).unwrap();
+        let now = Timestamp::from_ymd_hms(2026, 10, 30, 12, 0, 0).unwrap();
         let reports = collect_all(&adapter, &containers, now).await;
         assert_eq!(reports.len(), 3, "one report per running container");
         let report = &reports[0];
@@ -671,7 +712,7 @@ mod collect_tests {
             .list_containers(&ContainerFilter::all())
             .await
             .unwrap();
-        let report = collect(&adapter, &containers[0], Utc::now()).await;
+        let report = collect(&adapter, &containers[0], Timestamp::now()).await;
         assert_eq!(mock.exec_log().len(), 1, "one exec for all three logs");
         assert_eq!(report.failed_sources, vec![NetworkSource::Dns]);
         assert!(
@@ -704,7 +745,7 @@ mod collect_tests {
             .list_containers(&ContainerFilter::all())
             .await
             .unwrap();
-        let report = collect(&adapter, &containers[0], Utc::now()).await;
+        let report = collect(&adapter, &containers[0], Timestamp::now()).await;
         assert_eq!(report.unparsed_sources, vec![NetworkSource::ProxyAccess]);
     }
 }

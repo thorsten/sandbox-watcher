@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
 use sandbox_core::RuntimeAdapter;
 use sandbox_core::activity::{self, AgentInsight, ContainerActivity};
 use sandbox_core::adapter::ExecRequest;
@@ -23,6 +22,7 @@ use sandbox_core::overview::{
     ContainerOverview, DataSource, HostedAdapter, Overview, RuntimeStatus, load_many,
 };
 use sandbox_core::sandbox::{parse_probe, status_probe_command};
+use sandbox_core::timestamp::{Duration, Timestamp};
 use sandbox_core::transcripts::{SessionDiscovery, TranscriptCache};
 use sandbox_core::usage::{CostSource, PriceTable, Usage, default_prices};
 
@@ -62,15 +62,15 @@ pub fn prices() -> PriceTable {
     default_prices()
 }
 
-fn clock(second: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 30, 10, 0, 0).unwrap() + Duration::seconds(second)
+fn clock(second: i64) -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 10, 30, 10, 0, 0).unwrap() + Duration::seconds(second)
 }
 
 /// One assistant line in Claude Code's transcript shape: a tool call with
 /// usage, about 430 bytes, timestamps one second apart. Every fifth line
 /// edits a file so the file aggregation has work too.
 pub fn claude_line(i: usize) -> String {
-    let at = clock(1 + i as i64).format("%Y-%m-%dT%H:%M:%SZ");
+    let at = clock(1 + i as i64).to_rfc3339();
     let (tool, input) = if i.is_multiple_of(5) {
         (
             "Edit",
@@ -95,7 +95,7 @@ pub fn claude_line(i: usize) -> String {
 
 /// The result line that pairs with [`claude_line`].
 pub fn claude_result_line(i: usize) -> String {
-    let at = clock(1 + i as i64).format("%Y-%m-%dT%H:%M:%SZ");
+    let at = clock(1 + i as i64).to_rfc3339();
     format!(
         r#"{{"type":"user","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"toolu_{i:08}","content":"ok"}}]}},"timestamp":"{at}"}}"#
     )
@@ -151,7 +151,7 @@ pub async fn activity_panel(
         TRANSCRIPT_CONTAINER,
         &claude_session(),
         &discovery,
-        Utc::now(),
+        Timestamp::now(),
         prices,
         cache,
     )
@@ -180,7 +180,7 @@ pub async fn overview(adapter: &MockAdapter) -> Overview {
 
 /// A synthetic overview with `count` running containers of two sessions
 /// each, without going through an adapter.
-pub fn synthetic_overview(count: usize, now: DateTime<Utc>) -> Overview {
+pub fn synthetic_overview(count: usize, now: Timestamp) -> Overview {
     let containers = (0..count)
         .map(|i| {
             let mock = mock_container(&format!("project-{i:04}"), 1, "running", "a1b2c3d4e5f6");
@@ -221,7 +221,7 @@ pub fn synthetic_overview(count: usize, now: DateTime<Utc>) -> Overview {
 /// A history with `sessions` closed session records spread over 90 days and
 /// 40 projects, plus the matching container records. Every fourth record
 /// carries usage and a few files, like a real agent session.
-pub fn history_with(sessions: usize, now: DateTime<Utc>) -> History {
+pub fn history_with(sessions: usize, now: Timestamp) -> History {
     let mut history = History::default();
     let agents = [
         AgentKind::ClaudeCode,
@@ -263,7 +263,7 @@ pub fn history_with(sessions: usize, now: DateTime<Utc>) -> History {
             vec![]
         };
         history.sessions.push(SessionRecord {
-            id: format!("{container_id}:{}:{}", 4000 + i % 7, started.timestamp()),
+            id: format!("{container_id}:{}:{}", 4000 + i % 7, started.unix()),
             container_id: container_id.clone(),
             container_name: format!("sandbox-{project}"),
             project_slug: project.clone(),
@@ -293,7 +293,7 @@ pub fn history_with(sessions: usize, now: DateTime<Utc>) -> History {
     history
 }
 
-pub fn everything(now: DateTime<Utc>) -> HistoryQuery {
+pub fn everything(now: Timestamp) -> HistoryQuery {
     HistoryQuery {
         since: now - Duration::days(365),
         project: None,
@@ -301,7 +301,7 @@ pub fn everything(now: DateTime<Utc>) -> HistoryQuery {
     }
 }
 
-pub fn last_day_one_project(now: DateTime<Utc>) -> HistoryQuery {
+pub fn last_day_one_project(now: Timestamp) -> HistoryQuery {
     HistoryQuery {
         since: now - Duration::days(1),
         project: Some("project-03".into()),

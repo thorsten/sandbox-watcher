@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-use chrono::{TimeZone, Utc};
 use sandbox_core::docker_compat::{container_inspect, container_summary};
 use sandbox_core::model::{ContainerState, MountRole};
 use sandbox_core::mounts::classify;
+use sandbox_core::timestamp::Timestamp;
 use serde_json::Value;
 
 fn fixture(name: &str) -> Value {
@@ -36,7 +36,7 @@ fn maps_container_list() {
     );
     assert_eq!(shop.state, ContainerState::Running);
     assert_eq!(shop.config_hash.as_deref(), Some("a1b2c3d4e5f6"));
-    assert_eq!(shop.created_at, Utc.timestamp_opt(1761810000, 0).single());
+    assert_eq!(shop.created_at, Timestamp::from_unix(1761810000));
 
     let billing = &containers[1];
     assert_eq!(billing.state, ContainerState::Exited);
@@ -66,7 +66,7 @@ fn maps_inspect_details() {
     assert_eq!(c.state, ContainerState::Running);
     assert_eq!(
         c.started_at.unwrap().to_rfc3339(),
-        "2026-10-30T08:00:01.500+00:00"
+        "2026-10-30T08:00:01.500Z"
     );
     assert!(c.created_at.is_some());
 

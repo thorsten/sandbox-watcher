@@ -18,8 +18,8 @@ mod scenarios;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use sandbox_core::RuntimeAdapter;
+use sandbox_core::timestamp::Timestamp;
 use sandbox_core::transcripts::TranscriptCache;
 
 struct Case {
@@ -183,7 +183,7 @@ fn main() {
 
     // History: a refresh folds the overview in (observe) and a query builds
     // the History view. Saving serialises the whole file.
-    let now = Utc::now();
+    let now = Timestamp::now();
     for sessions in [1_000usize, 10_000, 50_000] {
         let overview = scenarios::synthetic_overview(50, now);
         let base = {
@@ -264,7 +264,7 @@ fn report(cases: &[Case], json: Option<&str>) {
             })
             .collect();
         let document = serde_json::json!({
-            "generated_at": Utc::now().to_rfc3339(),
+            "generated_at": Timestamp::now().to_rfc3339(),
             "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
             "cases": entries,
         });

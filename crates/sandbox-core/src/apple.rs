@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use futures::stream::BoxStream;
 use serde_json::Value;
 
@@ -21,6 +20,7 @@ use crate::model::{
 };
 use crate::runner::{CommandOutput, CommandRunner};
 use crate::sandbox::{HASH_LABEL, PROJECT_LABEL, readiness_command};
+use crate::timestamp::Timestamp;
 use crate::{Error, Result};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -96,11 +96,8 @@ pub fn is_missing_resource(detail: &str) -> bool {
         || (lower.contains("container with id") && lower.contains("not found"))
 }
 
-fn parse_date(value: &Value) -> Option<DateTime<Utc>> {
-    value
-        .as_str()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(Into::into)
+fn parse_date(value: &Value) -> Option<Timestamp> {
+    value.as_str().and_then(Timestamp::parse_rfc3339)
 }
 
 /// Map one element of `container list --format json` / `container inspect`.

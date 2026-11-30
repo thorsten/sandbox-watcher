@@ -252,7 +252,7 @@ mod tests {
         let clock = &report.clock[&4242];
         assert_eq!(
             clock.started_at.unwrap().to_rfc3339(),
-            "2026-10-30T09:43:20+00:00"
+            "2026-10-30T09:43:20Z"
         );
         assert_eq!(clock.open_files.len(), 1);
         assert_eq!(report.transcripts.len(), 1);

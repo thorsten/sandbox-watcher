@@ -7,12 +7,12 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{DateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::activity::TRANSCRIPT_SENTINEL;
 use crate::model::AgentKind;
+use crate::timestamp::Timestamp;
 
 /// USD per million tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -336,7 +336,7 @@ pub(crate) fn codex_usage_between(
 /// turn.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Sample {
-    pub at: Option<DateTime<Utc>>,
+    pub at: Option<Timestamp>,
     pub model: String,
     pub input: u64,
     pub output: u64,
@@ -358,8 +358,7 @@ pub(crate) fn pi_sample(line: &Value) -> Option<Sample> {
         at: line
             .get("timestamp")
             .and_then(Value::as_str)
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(Into::into),
+            .and_then(Timestamp::parse_rfc3339),
         model: message
             .get("model")
             .and_then(Value::as_str)
@@ -384,7 +383,7 @@ pub(crate) fn opencode_sample(message: &Value) -> Option<Sample> {
         at: message
             .pointer("/time/created")
             .and_then(Value::as_i64)
-            .and_then(|ms| Utc.timestamp_millis_opt(ms).single()),
+            .and_then(Timestamp::from_unix_millis),
         model: message
             .get("modelID")
             .or_else(|| message.pointer("/model/modelID"))
@@ -618,7 +617,7 @@ mod tests {
         assert_eq!((u.input_tokens, u.output_tokens, u.turns), (100, 20, 1));
         let first: Value = serde_json::from_str(pi.lines().next().unwrap()).unwrap();
         assert_eq!(
-            pi_sample(&first).unwrap().at.map(|t| t.timestamp()),
+            pi_sample(&first).unwrap().at.map(|t| t.unix()),
             Some(1_793_354_400)
         );
         assert_eq!(u.cost_source, CostSource::Reported);
@@ -634,7 +633,7 @@ mod tests {
         assert_eq!(u.cost_source, CostSource::Reported);
         let second: Value = serde_json::from_str(oc.lines().nth(1).unwrap()).unwrap();
         assert_eq!(
-            opencode_sample(&second).unwrap().at.map(|t| t.timestamp()),
+            opencode_sample(&second).unwrap().at.map(|t| t.unix()),
             Some(1_793_354_400)
         );
     }

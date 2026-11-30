@@ -6,11 +6,11 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::AgentKind;
+use crate::timestamp::Timestamp;
 
 /// `$0` of the extraction script, filtered from the event stream by the
 /// shared `sandbox-watcher-` prefix.
@@ -36,7 +36,7 @@ pub enum FileOp {
 pub struct FileEvent {
     pub path: String,
     pub op: FileOp,
-    pub at: Option<DateTime<Utc>>,
+    pub at: Option<Timestamp>,
 }
 
 /// Everything an agent did to one file.
@@ -47,7 +47,7 @@ pub struct FileTouch {
     pub edits: u32,
     pub created: bool,
     pub deleted: bool,
-    pub last_at: Option<DateTime<Utc>>,
+    pub last_at: Option<Timestamp>,
 }
 
 impl FileTouch {
@@ -73,14 +73,13 @@ fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
-fn line_time(v: &Value) -> Option<DateTime<Utc>> {
+fn line_time(v: &Value) -> Option<Timestamp> {
     v.get("timestamp")
         .and_then(Value::as_str)
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(Into::into)
+        .and_then(Timestamp::parse_rfc3339)
 }
 
-fn push(out: &mut Vec<FileEvent>, path: Option<&str>, op: FileOp, at: Option<DateTime<Utc>>) {
+fn push(out: &mut Vec<FileEvent>, path: Option<&str>, op: FileOp, at: Option<Timestamp>) {
     if let Some(path) = path {
         out.push(FileEvent {
             path: path.to_string(),
@@ -121,7 +120,7 @@ pub fn parse_claude(text: &str) -> Vec<FileEvent> {
 }
 
 /// Files named in an `apply_patch` body.
-pub fn patch_files(patch: &str, at: Option<DateTime<Utc>>) -> Vec<FileEvent> {
+pub fn patch_files(patch: &str, at: Option<Timestamp>) -> Vec<FileEvent> {
     let mut out = Vec::new();
     for line in patch.lines() {
         let line = line.trim_end();
@@ -140,7 +139,7 @@ pub fn patch_files(patch: &str, at: Option<DateTime<Utc>>) -> Vec<FileEvent> {
 
 /// Reads from simple shell commands Codex uses to look at files:
 /// `cat f`, `sed -n '1,80p' f`, `nl -ba f`, `head -n 40 f`, `tail f`.
-pub fn shell_reads(command: &str, at: Option<DateTime<Utc>>) -> Vec<FileEvent> {
+pub fn shell_reads(command: &str, at: Option<Timestamp>) -> Vec<FileEvent> {
     let mut out = Vec::new();
     for part in command.split(['|', ';', '&']) {
         let words: Vec<&str> = part.split_whitespace().collect();
@@ -280,7 +279,7 @@ pub fn parse_opencode(text: &str) -> Vec<FileEvent> {
         let at = state
             .pointer("/time/start")
             .and_then(Value::as_i64)
-            .and_then(|ms| Utc.timestamp_millis_opt(ms).single());
+            .and_then(Timestamp::from_unix_millis);
         let input = state.get("input").unwrap_or(&Value::Null);
         let op = match p.get("tool").and_then(Value::as_str).unwrap_or("") {
             "read" => FileOp::Read,
@@ -463,7 +462,7 @@ P:{"type":"tool","tool":"write","state":{"input":{"filePath":"/x/new.md"}}}"#;
 
     #[test]
     fn aggregates_per_file_changed_first() {
-        let t = |s: &str| Some(DateTime::parse_from_rfc3339(s).unwrap().into());
+        let t = |s: &str| Some(Timestamp::parse_rfc3339(s).unwrap());
         let events = vec![
             FileEvent {
                 path: "README.md".into(),
@@ -524,7 +523,7 @@ P:{"type":"tool","tool":"write","state":{"input":{"filePath":"/x/new.md"}}}"#;
 
     #[test]
     fn merge_adds_counts_per_path() {
-        let t = |s: &str| Some(DateTime::parse_from_rfc3339(s).unwrap().into());
+        let t = |s: &str| Some(Timestamp::parse_rfc3339(s).unwrap());
         let a = aggregate(
             &[FileEvent {
                 path: "/p/a.ts".into(),

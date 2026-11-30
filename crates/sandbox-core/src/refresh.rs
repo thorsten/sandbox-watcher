@@ -9,12 +9,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
-
 use crate::activity::{AgentInsight, collect_insights};
 use crate::adapter::RuntimeAdapter;
 use crate::network::{NetworkReport, collect};
 use crate::overview::{ContainerOverview, HostedAdapter, Overview, within_budget};
+use crate::timestamp::Timestamp;
 use crate::transcripts::TranscriptCache;
 use crate::usage::PriceTable;
 
@@ -108,7 +107,7 @@ pub async fn collect_all_insights(
 pub async fn collect_all_network(
     adapters: &[HostedAdapter],
     overview: &Overview,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<NetworkReport> {
     let collections = adapters.iter().map(|hosted| async move {
         let kind = hosted.adapter.kind();

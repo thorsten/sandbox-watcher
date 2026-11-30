@@ -14,7 +14,6 @@ use bollard::query_parameters::{
     LogsOptionsBuilder, StatsOptionsBuilder, StopContainerOptionsBuilder,
 };
 use bollard::{API_DEFAULT_VERSION, Docker};
-use chrono::{TimeZone, Utc};
 use futures::StreamExt;
 use futures::stream::BoxStream;
 
@@ -27,6 +26,7 @@ use crate::model::{
     RuntimeInfo, RuntimeKind, SandboxContainer,
 };
 use crate::sandbox::{PROJECT_LABEL, readiness_command};
+use crate::timestamp::Timestamp;
 use crate::{Error, Result};
 
 /// Per-request timeout bollard applies to non-streaming calls.
@@ -175,9 +175,9 @@ pub fn map_event(message: &EventMessage) -> Option<RuntimeEvent> {
     };
     let at = message
         .time_nano
-        .and_then(|n| Utc.timestamp_nanos(n).into())
-        .or_else(|| message.time.and_then(|t| Utc.timestamp_opt(t, 0).single()))
-        .unwrap_or_else(Utc::now);
+        .and_then(Timestamp::from_unix_nanos)
+        .or_else(|| message.time.and_then(Timestamp::from_unix))
+        .unwrap_or_else(Timestamp::now);
     Some(RuntimeEvent {
         at,
         container_id,
@@ -254,7 +254,7 @@ pub fn map_stats(id: &str, stats: &ContainerStatsResponse) -> ResourceSample {
 
     ResourceSample {
         container_id: id.to_string(),
-        at: stats.read.unwrap_or_else(Utc::now),
+        at: stats.read.map_or_else(Timestamp::now, Timestamp::from),
         cpu_percent,
         memory_used_bytes,
         memory_limit_bytes,
@@ -472,7 +472,7 @@ impl RuntimeAdapter for DockerAdapter {
         // The request is only sent when the stream is first polled. Asking for
         // events since a moment ago means nothing is lost between creating the
         // stream and consuming it.
-        let since = (Utc::now().timestamp() - 2).max(0).to_string();
+        let since = (Timestamp::now().unix() - 2).max(0).to_string();
         let options = EventsOptionsBuilder::new()
             .since(&since)
             .filters(&filters)
@@ -529,7 +529,7 @@ mod tests {
         assert_eq!(e.kind, RuntimeEventKind::Died);
         assert_eq!(e.container_id, "abc123");
         assert_eq!(e.container_name.as_deref(), Some("sandbox-x"));
-        assert_eq!(e.at.timestamp(), 1_761_810_000);
+        assert_eq!(e.at.unix(), 1_761_810_000);
 
         let e = map_event(&event(
             EventMessageTypeEnum::CONTAINER,

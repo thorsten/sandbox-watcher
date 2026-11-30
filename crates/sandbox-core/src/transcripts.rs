@@ -17,7 +17,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -28,6 +27,7 @@ use crate::files::{
 };
 use crate::model::{AgentKind, Session};
 use crate::sandbox::CONTAINER_HOME;
+use crate::timestamp::{Duration, Timestamp};
 use crate::usage::{
     ClaudeCall, PriceTable, Sample, Usage, claude_call, claude_usage_from_calls, codex_totals,
     codex_usage_between, opencode_sample, opencode_usage_command, pi_sample, usage_from_samples,
@@ -64,7 +64,7 @@ pub struct ListedTranscript {
     pub agent: AgentKind,
     /// Path inside the container; for OpenCode the session's message directory.
     pub path: String,
-    pub mtime: Option<DateTime<Utc>>,
+    pub mtime: Option<Timestamp>,
     pub size: u64,
     pub inode: u64,
 }
@@ -100,9 +100,9 @@ ls -td {home}/.local/share/opencode/storage/message/*/ 2>/dev/null | head -n {n}
     )
 }
 
-fn epoch(value: &str) -> Option<DateTime<Utc>> {
+fn epoch(value: &str) -> Option<Timestamp> {
     let t = value.trim().parse::<i64>().ok()?;
-    (t > 0).then(|| Utc.timestamp_opt(t, 0).single()).flatten()
+    (t > 0).then(|| Timestamp::from_unix(t)).flatten()
 }
 
 /// Parse [`listing_script`] output. Newest first within an agent.
@@ -134,7 +134,7 @@ pub fn parse_listing(output: &str) -> Vec<ListedTranscript> {
 /// What the container knows about one session process.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SessionClock {
-    pub started_at: Option<DateTime<Utc>>,
+    pub started_at: Option<Timestamp>,
     /// Transcript paths the process has open.
     pub open_files: Vec<String>,
 }
@@ -176,7 +176,7 @@ pub fn parse_clock(output: &str) -> HashMap<u32, SessionClock> {
                 let started_at = match (now, start_ticks) {
                     (Some(now), Some(ticks)) if uptime > 0.0 && hz > 0.0 => {
                         let secs = (now as f64 - uptime + ticks / hz).round() as i64;
-                        Utc.timestamp_opt(secs, 0).single()
+                        Timestamp::from_unix(secs)
                     }
                     _ => None,
                 };
@@ -247,7 +247,7 @@ impl Attribution {
 pub struct SessionStart {
     pub pid: u32,
     pub agent: AgentKind,
-    pub started_at: Option<DateTime<Utc>>,
+    pub started_at: Option<Timestamp>,
     pub open_files: Vec<String>,
 }
 
@@ -312,8 +312,8 @@ impl SessionDiscovery {
 pub fn attribute(
     agent: AgentKind,
     path: &str,
-    first_at: Option<DateTime<Utc>>,
-    last_written: Option<DateTime<Utc>>,
+    first_at: Option<Timestamp>,
+    last_written: Option<Timestamp>,
     sessions: &[SessionStart],
 ) -> Option<Attribution> {
     let same: Vec<&SessionStart> = sessions.iter().filter(|s| s.agent == agent).collect();
@@ -385,10 +385,10 @@ pub struct Coverage {
 
 #[derive(Debug, Clone)]
 enum UsageLog {
-    Claude(Vec<(Option<DateTime<Utc>>, ClaudeCall)>),
+    Claude(Vec<(Option<Timestamp>, ClaudeCall)>),
     Codex {
         model: String,
-        totals: Vec<(Option<DateTime<Utc>>, Usage)>,
+        totals: Vec<(Option<Timestamp>, Usage)>,
     },
     Samples(Vec<Sample>),
 }
@@ -405,8 +405,8 @@ struct TranscriptState {
     restarts: u32,
     /// The last read reached the end of the file.
     caught_up: bool,
-    first_at: Option<DateTime<Utc>>,
-    last_at: Option<DateTime<Utc>>,
+    first_at: Option<Timestamp>,
+    last_at: Option<Timestamp>,
     log: UsageLog,
     files: Vec<FileEvent>,
 }
@@ -414,12 +414,12 @@ struct TranscriptState {
 /// Facts about a transcript after a sync, for attribution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TranscriptFacts {
-    pub first_at: Option<DateTime<Utc>>,
-    pub last_at: Option<DateTime<Utc>>,
+    pub first_at: Option<Timestamp>,
+    pub last_at: Option<Timestamp>,
     pub coverage: Coverage,
 }
 
-fn at_or_after(at: Option<DateTime<Utc>>, since: Option<DateTime<Utc>>) -> bool {
+fn at_or_after(at: Option<Timestamp>, since: Option<Timestamp>) -> bool {
     match (at, since) {
         (Some(at), Some(since)) => at >= since,
         _ => true,
@@ -461,7 +461,7 @@ impl TranscriptState {
         self.restarts += 1;
     }
 
-    fn note_time(&mut self, at: Option<DateTime<Utc>>) {
+    fn note_time(&mut self, at: Option<Timestamp>) {
         if at.is_none() {
             return;
         }
@@ -570,7 +570,7 @@ impl TranscriptState {
 
     /// Tokens and cost of the lines written at or after `since` (all lines
     /// for `None`; lines without a time always count).
-    fn usage(&self, since: Option<DateTime<Utc>>, prices: &PriceTable) -> Usage {
+    fn usage(&self, since: Option<Timestamp>, prices: &PriceTable) -> Usage {
         match &self.log {
             UsageLog::Claude(calls) => claude_usage_from_calls(
                 calls
@@ -601,7 +601,7 @@ impl TranscriptState {
         }
     }
 
-    fn files(&self, since: Option<DateTime<Utc>>, project_dir: Option<&str>) -> Vec<FileTouch> {
+    fn files(&self, since: Option<Timestamp>, project_dir: Option<&str>) -> Vec<FileTouch> {
         let events: Vec<FileEvent> = self
             .files
             .iter()
@@ -802,7 +802,7 @@ impl TranscriptCache {
         &self,
         scope: &str,
         path: &str,
-        since: Option<DateTime<Utc>>,
+        since: Option<Timestamp>,
         prices: &PriceTable,
     ) -> Option<Usage> {
         self.lock()
@@ -815,7 +815,7 @@ impl TranscriptCache {
         &self,
         scope: &str,
         path: &str,
-        since: Option<DateTime<Utc>>,
+        since: Option<Timestamp>,
         project_dir: Option<&str>,
     ) -> Vec<FileTouch> {
         self.lock()
@@ -879,8 +879,8 @@ mod tests {
     use super::*;
     use crate::usage::default_prices;
 
-    fn t(s: &str) -> Option<DateTime<Utc>> {
-        Some(DateTime::parse_from_rfc3339(s).unwrap().into())
+    fn t(s: &str) -> Option<Timestamp> {
+        Some(Timestamp::parse_rfc3339(s).unwrap())
     }
 
     fn listed(agent: AgentKind, path: &str, size: u64, inode: u64) -> ListedTranscript {
@@ -903,7 +903,7 @@ junk\n";
         assert_eq!(list.len(), 3);
         assert_eq!(list[0].agent, AgentKind::ClaudeCode);
         assert_eq!((list[0].size, list[0].inode), (5120, 77));
-        assert_eq!(list[0].mtime.unwrap().timestamp(), 1_761_818_400);
+        assert_eq!(list[0].mtime.unwrap().unix(), 1_761_818_400);
         assert!(list[1].mtime.is_none(), "0 means unknown");
         assert_eq!(list[2].agent, AgentKind::OpenCode);
         assert!(listing_script().contains(".claude/projects"));
@@ -920,12 +920,12 @@ junk\n";
         let clock = parse_clock(out);
         assert_eq!(clock.len(), 2);
         assert_eq!(
-            clock[&4242].started_at.unwrap().timestamp(),
+            clock[&4242].started_at.unwrap().unix(),
             1_761_818_400 - 5000 + 4000
         );
         assert_eq!(clock[&4242].open_files.len(), 1);
         assert_eq!(
-            clock[&4300].started_at.unwrap().timestamp(),
+            clock[&4300].started_at.unwrap().unix(),
             1_761_818_400 - 5000 + 4200
         );
         assert!(clock[&4300].open_files.is_empty());

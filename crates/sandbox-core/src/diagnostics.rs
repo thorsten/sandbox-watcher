@@ -2,13 +2,13 @@
 
 use std::fmt::Write as _;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::detect::{DetectedRuntime, Environment};
 use crate::model::RuntimeKind;
 use crate::remote::{HostState, HostStatus};
 use crate::settings::RemoteHost;
+use crate::timestamp::Timestamp;
 
 /// How one detection candidate turned out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,7 +58,7 @@ pub struct HostReport {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiagnosticsReport {
-    pub generated_at: DateTime<Utc>,
+    pub generated_at: Timestamp,
     pub app_version: String,
     pub environment: EnvironmentReport,
     pub local: Vec<Probe>,
@@ -152,7 +152,7 @@ pub async fn run(
         });
     }
     DiagnosticsReport {
-        generated_at: Utc::now(),
+        generated_at: Timestamp::now(),
         app_version: app_version.into(),
         environment,
         local,
@@ -196,8 +196,17 @@ fn plan_candidates(
     (selected, probes)
 }
 
-fn time(t: &DateTime<Utc>) -> String {
-    t.format("%Y-%m-%d %H:%M:%S UTC").to_string()
+fn time(t: &Timestamp) -> String {
+    let t = t.utc();
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
+        t.year(),
+        u8::from(t.month()),
+        t.day(),
+        t.hour(),
+        t.minute(),
+        t.second()
+    )
 }
 
 fn outcome_text(outcome: &ProbeOutcome) -> String {
@@ -286,11 +295,10 @@ pub fn render_text(report: &DiagnosticsReport) -> String {
 mod tests {
     use super::*;
     use crate::remote::{HostState, HostStatus};
-    use chrono::TimeZone;
 
     fn sample() -> DiagnosticsReport {
         DiagnosticsReport {
-            generated_at: chrono::Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap(),
+            generated_at: Timestamp::from_ymd_hms(2026, 11, 1, 12, 0, 0).unwrap(),
             app_version: "0.8.0".into(),
             environment: EnvironmentReport {
                 os: "linux".into(),
@@ -349,7 +357,7 @@ mod tests {
                     display_name: "Dev VM".into(),
                     state: HostState::Unreachable {
                         reason: "Permission denied".into(),
-                        since: chrono::Utc.with_ymd_and_hms(2026, 11, 1, 11, 0, 0).unwrap(),
+                        since: Timestamp::from_ymd_hms(2026, 11, 1, 11, 0, 0).unwrap(),
                     },
                     runtimes: vec![],
                     probes: vec!["docker: not found on PATH".into()],
