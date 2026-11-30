@@ -13,7 +13,7 @@ use bollard::query_parameters::{
     EventsOptionsBuilder, InspectContainerOptions, ListContainersOptionsBuilder,
     LogsOptionsBuilder, StatsOptionsBuilder, StopContainerOptionsBuilder,
 };
-use bollard::{API_DEFAULT_VERSION, Docker};
+use bollard::{ClientVersion, Docker};
 use futures::StreamExt;
 use futures::stream::BoxStream;
 
@@ -100,15 +100,27 @@ impl DockerAdapter {
     }
 }
 
+/// Engine API version sent with every request. A daemon refuses a client
+/// that is newer than itself ("client version 1.57 is too new") as well as
+/// one older than its minimum, so this is not bollard's default, which moves
+/// to the newest API with every release. 1.44 is what Docker Engine 25
+/// offers at most and Engine 29 accepts at least; everything the adapter
+/// calls (list, inspect, stats, events, exec, logs, stop) is older than that.
+/// Raise it only when a supported engine stops accepting it.
+const API_VERSION: &ClientVersion = &ClientVersion {
+    major_version: 1,
+    minor_version: 44,
+};
+
 fn connect(endpoint: &str) -> std::result::Result<Docker, bollard::errors::Error> {
     let lower = endpoint.to_ascii_lowercase();
     if lower.starts_with("tcp://") || lower.starts_with("http://") {
-        return Docker::connect_with_http(endpoint, CLIENT_TIMEOUT_SECS, API_DEFAULT_VERSION);
+        return Docker::connect_with_http(endpoint, CLIENT_TIMEOUT_SECS, API_VERSION);
     }
     if lower.starts_with("unix://") || endpoint.starts_with('/') {
         #[cfg(unix)]
         {
-            return Docker::connect_with_unix(endpoint, CLIENT_TIMEOUT_SECS, API_DEFAULT_VERSION);
+            return Docker::connect_with_unix(endpoint, CLIENT_TIMEOUT_SECS, API_VERSION);
         }
         #[cfg(not(unix))]
         {
@@ -120,11 +132,7 @@ fn connect(endpoint: &str) -> std::result::Result<Docker, bollard::errors::Error
     if lower.starts_with("npipe://") || endpoint.starts_with(r"\\.\pipe") {
         #[cfg(windows)]
         {
-            return Docker::connect_with_named_pipe(
-                endpoint,
-                CLIENT_TIMEOUT_SECS,
-                API_DEFAULT_VERSION,
-            );
+            return Docker::connect_with_named_pipe(endpoint, CLIENT_TIMEOUT_SECS, API_VERSION);
         }
         #[cfg(not(windows))]
         {
@@ -136,7 +144,7 @@ fn connect(endpoint: &str) -> std::result::Result<Docker, bollard::errors::Error
     Docker::connect_with_local(
         &std::env::var("DOCKER_HOST").unwrap_or_default(),
         CLIENT_TIMEOUT_SECS,
-        API_DEFAULT_VERSION,
+        API_VERSION,
     )
     .or_else(|_| Docker::connect_with_local_defaults())
 }
