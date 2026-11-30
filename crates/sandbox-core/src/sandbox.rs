@@ -1,12 +1,12 @@
 //! Conventions of MaibornWolff Sandbox that the watcher relies on.
 //!
-//! Taken from `@maibornwolff/sandbox` 0.73.2. None of this is a public API of
+//! Taken from `@maibornwolff/sandbox` 0.74.0. None of this is a public API of
 //! sandbox, so every constant notes the source file it was read from. Bump
 //! `TESTED_SANDBOX_VERSION` after re-checking these against a new release,
 //! then record the files with `pnpm check:upstream --update`.
 
 /// Newest sandbox release these conventions were verified against.
-pub const TESTED_SANDBOX_VERSION: &str = "0.73.2";
+pub const TESTED_SANDBOX_VERSION: &str = "0.74.0";
 
 use std::collections::HashMap;
 
@@ -33,8 +33,9 @@ pub const SESSIONS_DIRECTORY: &str = "/tmp/sandbox-sessions";
 /// `src/modules/network-diagnostics/container-diagnostic-commands.ts`.
 pub const CONTAINER_TOOLS_PATH: &str = "/usr/local/bin/sandbox-container-tools";
 
-/// Log files `sandbox-container-tools network diagnostic <source>` prints,
-/// read directly so one exec serves all three. Root-owned.
+/// Log files `sandbox-container-tools network diagnostics` prints (one
+/// JSON document since 0.74.0, `network diagnostic <source>` before), read
+/// directly so one cheap exec serves all three. Root-owned.
 /// `src/platform/container-system/diagnostics.ts`.
 pub const FIREWALL_LOG_PATH: &str = "/var/log/firewall-blocked.log";
 pub const DNS_LOG_PATH: &str = "/var/log/dns-proxy.log";

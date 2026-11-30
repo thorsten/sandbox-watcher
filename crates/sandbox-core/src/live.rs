@@ -529,6 +529,10 @@ mod tests {
         assert!(!is_relevant(&event(RuntimeEventKind::ExecCreated(
             "/usr/local/bin/sandbox-container-tools network diagnostic dns".into()
         ))));
+        // sandbox 0.74.0 reads all logs with one bundle command.
+        assert!(!is_relevant(&event(RuntimeEventKind::ExecCreated(
+            "/usr/local/bin/sandbox-container-tools network diagnostics".into()
+        ))));
     }
 
     /// The readiness check inside `inspect` is our own exec too. Taken as

@@ -1,8 +1,8 @@
 //! Network activity of a sandbox container, read from the logs sandbox keeps
-//! inside it: the same files `sandbox-container-tools network diagnostic`
-//! prints, read with one `cat` script instead of three Node processes.
+//! inside it: the same files `sandbox-container-tools network diagnostics`
+//! prints, read with one `cat` script instead of a Node process.
 //!
-//! Parsers are ports of sandbox 0.73.2's `network-diagnostics` module and
+//! Parsers are ports of sandbox 0.74.0's `network-diagnostics` module and
 //! stay line-compatible with it. See `fixtures/sandbox-logs/README.md`.
 
 use std::collections::{BTreeMap, HashMap};
@@ -17,7 +17,8 @@ use crate::sandbox::{
 };
 use crate::timestamp::{Duration, Timestamp};
 
-/// Log files sandbox exposes via `network diagnostic <source>`.
+/// Log files sandbox exposes via `network diagnostic <source>` and, since
+/// 0.74.0, together as one JSON document via `network diagnostics`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum NetworkSource {
@@ -54,9 +55,10 @@ impl NetworkSource {
         }
     }
 
-    /// Sandbox's own way to print the log: one Node process per source.
-    /// Kept for the event filter and the fixtures README; the watcher reads
-    /// the files with [`logs_command`].
+    /// The container tool's command for one log. Sandbox itself reads all
+    /// logs with `network diagnostics` since 0.74.0. Kept for the event
+    /// filter and the fixtures README; the watcher reads the files with
+    /// [`logs_command`].
     pub fn command(self) -> Vec<String> {
         vec![
             CONTAINER_TOOLS_PATH.into(),
@@ -75,6 +77,8 @@ impl NetworkSource {
 
 /// Prefix of sandbox's diagnostic execs (`sandbox network logs`), filtered
 /// from the event stream so a user running it does not trigger refreshes.
+/// Covers `network diagnostic <source>` (up to 0.73) and the bundle command
+/// `network diagnostics` (0.74.0, `container-diagnostic-commands.ts`).
 pub const DIAGNOSTIC_COMMAND_PREFIX: &str = "sandbox-container-tools network diagnostic";
 
 /// `$0` of the log reading script, filtered from the event stream by the
