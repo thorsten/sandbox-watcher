@@ -160,7 +160,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>, lang: Language) -> tauri::Result<T
     {
         let bytes = include_bytes!("../icons/tray-template@2x.png");
         if let Ok(icon) = tauri::image::Image::from_bytes(bytes) {
-            builder = builder.icon(icon).icon_as_template(true);
+            builder = builder.icon_templated(icon);
         }
     }
     #[cfg(not(target_os = "macos"))]

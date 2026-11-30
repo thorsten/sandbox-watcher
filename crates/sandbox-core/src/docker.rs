@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use bollard::container::LogOutput;
+use bollard::container::{LogOutput, StopContainerResult};
 use bollard::exec::{StartExecOptions, StartExecResults};
 use bollard::models::{ContainerStatsResponse, EventMessage, EventMessageTypeEnum, ExecConfig};
 use bollard::query_parameters::{
@@ -494,11 +494,8 @@ impl RuntimeAdapter for DockerAdapter {
         let secs = timeout.map(|t| t.as_secs() as i32).unwrap_or(10);
         let options = StopContainerOptionsBuilder::new().t(secs).build();
         match self.docker.stop_container(id, Some(options)).await {
-            Ok(()) => Ok(()),
-            // 304: already stopped.
-            Err(bollard::errors::Error::DockerResponseServerError {
-                status_code: 304, ..
-            }) => Ok(()),
+            // 304 arrives as `AlreadyStopped` since bollard 0.22.
+            Ok(StopContainerResult::Stopped | StopContainerResult::AlreadyStopped) => Ok(()),
             Err(e) => Err(self.map_err(e, Some(id))),
         }
     }
