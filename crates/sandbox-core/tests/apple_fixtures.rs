@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use sandbox_core::apple::{parse_container, parse_stats};
 use sandbox_core::model::ContainerState;
+use sandbox_core::timestamp::Timestamp;
 use serde_json::Value;
 
 fn fixture(name: &str) -> Value {
@@ -45,7 +46,7 @@ fn maps_apple_container_list() {
 #[test]
 fn maps_apple_container_stats() {
     let items = fixture("container-stats.json");
-    let at = chrono::Utc::now();
+    let at = Timestamp::now();
     let parsed: Vec<_> = items
         .as_array()
         .unwrap()
@@ -71,12 +72,8 @@ fn maps_apple_container_stats() {
 
 #[test]
 fn apple_stats_tolerate_missing_fields() {
-    let sample = parse_stats(
-        &serde_json::json!({ "id": "sandbox-x" }),
-        chrono::Utc::now(),
-    )
-    .unwrap();
+    let sample = parse_stats(&serde_json::json!({ "id": "sandbox-x" }), Timestamp::now()).unwrap();
     assert_eq!(sample.cpu_percent, 0.0);
     assert_eq!(sample.memory_limit_bytes, None);
-    assert!(parse_stats(&serde_json::json!({}), chrono::Utc::now()).is_none());
+    assert!(parse_stats(&serde_json::json!({}), Timestamp::now()).is_none());
 }

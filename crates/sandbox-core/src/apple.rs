@@ -166,7 +166,7 @@ pub fn parse_container(value: &Value) -> Option<(SandboxContainer, Vec<Mount>)> 
 /// `None` when it has no id. The CLI omits fields it could not read; those
 /// count as zero. `cpuUtilization` is a fraction of one core, so 1.0 becomes
 /// 100 %, the same scale Docker uses.
-pub fn parse_stats(value: &Value, at: DateTime<Utc>) -> Option<ResourceSample> {
+pub fn parse_stats(value: &Value, at: Timestamp) -> Option<ResourceSample> {
     let bytes = |key: &str| value[key].as_u64().unwrap_or(0);
     Some(ResourceSample {
         container_id: value["id"].as_str()?.to_string(),
@@ -302,7 +302,7 @@ impl RuntimeAdapter for AppleContainerAdapter {
             .await?;
         parse_array(&out)?
             .iter()
-            .find_map(|v| parse_stats(v, Utc::now()))
+            .find_map(|v| parse_stats(v, Timestamp::now()))
             .ok_or_else(|| Error::Protocol(format!("no stats returned for {id}")))
     }
 
