@@ -83,8 +83,19 @@
           >
           <a class="button ghost" href="https://github.com/thorsten/sandbox-watcher">View source</a>
         </div>
+        <p class="cmd-label">Or with Homebrew on a Mac:</p>
+        <div class="cmd">
+          <code>brew install --cask thorsten/tap/sandbox-watcher</code>
+          <button
+            class="copy"
+            type="button"
+            data-copy="brew install --cask thorsten/tap/sandbox-watcher"
+          >
+            Copy
+          </button>
+        </div>
         <p class="fineprint" id="release-note">
-          macOS · Windows · Linux · Free and open source (MIT)
+          For macOS, Windows and Linux. Open source under the MIT license.
         </p>
       </div>
 
@@ -199,14 +210,8 @@
             without poking holes in the isolation.
           </p>
         </div>
-        <div class="features">
+        <div class="ledger">
           <article>
-            <div class="icon">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" />
-                <circle cx="12" cy="12" r="2.5" />
-              </svg>
-            </div>
             <h3>Who is running where</h3>
             <p>
               Every sandbox container across all your runtimes, grouped by project, with the agent
@@ -214,12 +219,6 @@
             </p>
           </article>
           <article>
-            <div class="icon">
-              <svg viewBox="0 0 24 24">
-                <path d="M4 6h16M4 12h10M4 18h7" />
-                <circle cx="18" cy="16" r="3" />
-              </svg>
-            </div>
             <h3>What it is doing right now</h3>
             <p>
               The agent's own transcript: recent messages, tool calls and results, with the call in
@@ -228,12 +227,6 @@
             </p>
           </article>
           <article>
-            <div class="icon">
-              <svg viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-              </svg>
-            </div>
             <h3>What it reaches</h3>
             <p>
               Blocked and allowed destinations straight from sandbox's firewall, proxy and DNS logs.
@@ -242,9 +235,6 @@
             </p>
           </article>
           <article>
-            <div class="icon">
-              <svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 5-8 4 5" /></svg>
-            </div>
             <h3>What it costs</h3>
             <p>
               Tokens and cost per session and per prompt, read from the agent's own transcript. CPU
@@ -253,12 +243,6 @@
             </p>
           </article>
           <article>
-            <div class="icon">
-              <svg viewBox="0 0 24 24">
-                <rect x="5" y="5" width="14" height="14" rx="2" />
-                <path d="M9 12l2 2 4-4" />
-              </svg>
-            </div>
             <h3>The few actions you want</h3>
             <p>
               Stop one sandbox or all of them, with a list of the sessions it interrupts. Open the
@@ -267,13 +251,6 @@
             </p>
           </article>
           <article>
-            <div class="icon">
-              <svg viewBox="0 0 24 24">
-                <rect x="3" y="5" width="7" height="14" rx="1.5" />
-                <rect x="14" y="5" width="7" height="14" rx="1.5" />
-                <path d="M10 12h4" />
-              </svg>
-            </div>
             <h3>Other machines too</h3>
             <p>
               Watch sandboxes on a remote host over your own <code>ssh</code>: pick an alias from
@@ -284,11 +261,6 @@
             </p>
           </article>
           <article>
-            <div class="icon">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 3a4 4 0 0 1 4 4v3l2 3H6l2-3V7a4 4 0 0 1 4-4zM10 19a2 2 0 0 0 4 0" />
-              </svg>
-            </div>
             <h3>Lives in the menu bar</h3>
             <p>
               A tray icon with a per-project summary. Notifications when a session starts, a sandbox
@@ -345,12 +317,12 @@
         <div class="section-head">
           <h2>Download</h2>
           <p>
-            Builds for all three platforms from GitHub Releases. They are not code-signed yet, so
-            each OS asks once for trust.
+            Builds for all three platforms from GitHub Releases. The macOS build is signed and
+            notarised by Apple; Windows asks once for trust.
           </p>
         </div>
         <div class="platforms">
-          <article>
+          <article class="platform-mac">
             <div class="platform-head">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -368,11 +340,23 @@
                 >Releases</a
               >
             </div>
-            <details>
+            <p class="cmd-label">With <a href="https://brew.sh">Homebrew</a>:</p>
+            <div class="cmd">
+              <code>brew install --cask thorsten/tap/sandbox-watcher</code>
+              <button
+                class="copy"
+                type="button"
+                data-copy="brew install --cask thorsten/tap/sandbox-watcher"
+              >
+                Copy
+              </button>
+            </div>
+            <details open>
               <summary>First launch</summary>
               <p>
-                Drag the app to Applications and open it. The app is signed and notarised by Apple,
-                so macOS opens it without warnings.
+                Drag the app to Applications and open it, or let Homebrew put it there. Either way
+                the app updates itself. The app is signed and notarised by Apple, so macOS opens it
+                without warnings.
               </p>
               <p>Releases up to 0.4.0 are unsigned. For those, run once:</p>
               <pre>xattr -dr com.apple.quarantine "/Applications/Sandbox Watcher.app"</pre>
@@ -534,6 +518,19 @@
     </footer>
 
     <script>
+      // Copy buttons next to commands. The label confirms, then returns.
+      for (const button of document.querySelectorAll(".copy[data-copy]")) {
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(button.dataset.copy);
+            button.textContent = "Copied";
+          } catch {
+            button.textContent = "Select and copy";
+          }
+          setTimeout(() => (button.textContent = "Copy"), 2000);
+        });
+      }
+
       // Direct download buttons from the latest release, when the API answers.
       (async () => {
         try {
@@ -580,7 +577,7 @@
           }
           if (any) {
             document.getElementById("release-note").textContent =
-              `Latest release ${release.tag_name} · ${new Date(release.published_at).toLocaleDateString()} · macOS, Windows, Linux · MIT`;
+              `Version ${release.tag_name.replace(/^v/, "")}, released ${new Date(release.published_at).toLocaleDateString(undefined, { dateStyle: "long" })}. For macOS, Windows and Linux. Open source under the MIT license.`;
             const primary = document.querySelector("#downloads .primary");
             if (primary) primary.href = "#download";
           }
