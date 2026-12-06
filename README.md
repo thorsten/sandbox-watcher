@@ -65,6 +65,16 @@ or the [project site](https://thorsten.github.io/sandbox-watcher/).
   signed and notarised by Apple. Releases up to 0.4.0 are unsigned; for those,
   run `xattr -dr com.apple.quarantine "/Applications/Sandbox Watcher.app"`
   once, or right-click the app and choose _Open_.
+- **macOS with Homebrew** (Apple silicon):
+
+  ```sh
+  brew install --cask thorsten/tap/sandbox-watcher
+  ```
+
+  The app updates itself, so `brew upgrade` leaves it alone unless you pass
+  `--greedy`. `brew uninstall --cask --zap sandbox-watcher` also removes
+  settings and history.
+
 - **Windows:** not signed yet. Run the `.msi` or `-setup.exe`; on the SmartScreen prompt choose
   _More info_, then _Run anyway_.
 - **Linux:** install the `.deb` or `.rpm`, or `chmod +x` the `.AppImage`.
@@ -190,7 +200,13 @@ pnpm dependencies on pull requests and weekly. All actions are pinned to
 commit SHAs and updated by Dependabot.
 `Release` runs on tags `v*` (or manually) and publishes installers for macOS
 (Apple silicon), Linux and Windows. macOS bundles are signed and notarised
-once the secrets below exist; Windows and Linux bundles are unsigned. `Pages`
+once the secrets below exist; Windows and Linux bundles are unsigned. For a
+signed build from a tag without a pre-release suffix, its `cask` job then
+pushes the cask with the version and the `.dmg` hash
+(`scripts/homebrew-cask.mjs`) to
+[thorsten/homebrew-tap](https://github.com/thorsten/homebrew-tap). That needs
+the repository secret `HOMEBREW_TAP_TOKEN`, a token with write access to the
+tap only; without it the job warns and skips. `Pages`
 compiles `site/theme.ts` with `pnpm build:site` and deploys the `site/`
 folder to GitHub Pages.
 

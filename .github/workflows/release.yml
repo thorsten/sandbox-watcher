@@ -11,7 +11,8 @@ on:
   workflow_dispatch:
 
 # Read-only by default; only the jobs that create the release and attach
-# files get `contents: write`. Signing secrets reach the bundle job only.
+# files get `contents: write`. Signing secrets reach the bundle job only, the
+# Homebrew tap token the cask job only.
 permissions:
   contents: read
 
@@ -146,6 +147,50 @@ jobs:
           prerelease: ${{ github.ref_type != 'tag' }}
           includeUpdaterJson: true
           args: --target ${{ matrix.target }}
+
+  # The cask in https://github.com/thorsten/homebrew-tap names a version and
+  # the hash of its .dmg, which only exists now. Tags only, no pre-releases,
+  # and only signed builds: Homebrew users get no Gatekeeper warning.
+  cask:
+    name: Homebrew cask
+    needs: build
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Write the cask to the tap
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Write access to the tap repository only.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$APPLE_SIGNING" != "true" ]; then
+            echo "::warning::Unsigned build: the cask was NOT updated."
+            exit 0
+          fi
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "::warning::No HOMEBREW_TAP_TOKEN: the cask was NOT updated."
+            exit 0
+          fi
+          version="${TAG#v}"
+          gh release download "$TAG" --pattern '*_aarch64.dmg' --dir "$RUNNER_TEMP/dmg"
+          sha256=$(sha256sum "$RUNNER_TEMP"/dmg/*.dmg | cut -d' ' -f1)
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/thorsten/homebrew-tap.git" tap 2> /dev/null
+          mkdir -p tap/Casks
+          node scripts/homebrew-cask.mjs "$version" "$sha256" > tap/Casks/sandbox-watcher.rb
+          cd tap
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The cask is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/sandbox-watcher.rb
+          git commit -m "chore: update sandbox-watcher to $version"
+          git push origin HEAD 2> /dev/null
 
   sbom:
     name: SBOM
