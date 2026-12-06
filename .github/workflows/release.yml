@@ -145,7 +145,7 @@ jobs:
           releaseBody: ${{ needs.notes.outputs.body }}
           releaseDraft: false
           prerelease: ${{ github.ref_type != 'tag' }}
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
           args: --target ${{ matrix.target }}
 
   # The cask in https://github.com/thorsten/homebrew-tap names a version and
