@@ -3,6 +3,12 @@
 All notable changes to Sandbox Watcher. Generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by `scripts/changelog.mjs`.
 
+## 0.13.0 (2026-12-06)
+
+### Features
+
+- **release:** install on macOS with Homebrew ([82a3b82](https://github.com/thorsten/sandbox-watcher/commit/82a3b82eea92b23f38e0eeae4b93e62a4585ec71))
+
 ## 0.12.0 (2026-12-06)
 
 ### Features
@@ -12,6 +18,16 @@ All notable changes to Sandbox Watcher. Generated from
 ### Fixes
 
 - **core:** read the ready marker of sandbox 0.75.0 and later ([45af6f1](https://github.com/thorsten/sandbox-watcher/commit/45af6f16b71166445c7630bd29ee2f9a3498a5a1))
+
+### Build
+
+- **deps:** update pin-project-lite to 0.2.19 ([8a3fb9b](https://github.com/thorsten/sandbox-watcher/commit/8a3fb9b9af06d58eec1fd0075051b970f07f3fbb))
+
+### Chores
+
+- **release:** v0.12.0 ([10b3304](https://github.com/thorsten/sandbox-watcher/commit/10b330489316d298764b8689d82079b9ef83137c))
+
+**Full changelog:** [v0.11.1...v0.12.0](https://github.com/thorsten/sandbox-watcher/compare/v0.11.1...v0.12.0)
 
 ## 0.11.1 (2026-11-30)
 
