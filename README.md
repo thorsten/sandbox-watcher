@@ -62,9 +62,7 @@ Download the latest build from the
 or the [project site](https://thorsten.github.io/sandbox-watcher/).
 
 - **macOS:** open the `.dmg` and drag the app to Applications. The app is
-  signed and notarised by Apple. Releases up to 0.4.0 are unsigned; for those,
-  run `xattr -dr com.apple.quarantine "/Applications/Sandbox Watcher.app"`
-  once, or right-click the app and choose _Open_.
+  signed and notarised by Apple.
 - **macOS with Homebrew** (Apple silicon):
 
   ```sh
