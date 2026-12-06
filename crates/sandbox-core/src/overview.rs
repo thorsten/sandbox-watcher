@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures::FutureExt;
+use futures::future::{BoxFuture, Shared};
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{Capabilities, ContainerFilter, RuntimeAdapter};
@@ -13,7 +15,8 @@ use crate::host::{Host, container_key};
 use crate::model::{Readiness, RuntimeInfo, RuntimeKind, SandboxContainer, Session};
 use crate::remote::HostStatus;
 use crate::sandbox::TESTED_SANDBOX_VERSION;
-use crate::sessions::probe_container;
+use crate::sandbox_status::{SandboxStatusReader, StatusDocument};
+use crate::sessions::{probe_container, probe_with_status};
 use crate::timestamp::Timestamp;
 use crate::transcripts::SessionDiscovery;
 
@@ -156,6 +159,10 @@ impl HostedAdapter {
     }
 }
 
+/// The document of `sandbox status --json --all` for this cycle: read at
+/// most once, and only when a local runtime asks for it.
+type SharedStatus<'a> = Shared<BoxFuture<'a, Option<Arc<StatusDocument>>>>;
+
 struct RuntimeLoad {
     runtime: ConnectedRuntime,
     containers: Vec<ContainerOverview>,
@@ -223,13 +230,14 @@ async fn load_one(
     hosted: HostedAdapter,
     timeout: Option<Duration>,
     start_times: &StartTimeCache,
+    status: SharedStatus<'_>,
 ) -> std::result::Result<RuntimeLoad, RuntimeFailure> {
     let Some(limit) = timeout else {
-        return load_runtime(hosted, start_times).await;
+        return load_runtime(hosted, start_times, status).await;
     };
     let host = hosted.host.clone();
     let kind = hosted.adapter.kind();
-    tokio::time::timeout(limit, load_runtime(hosted, start_times))
+    tokio::time::timeout(limit, load_runtime(hosted, start_times, status))
         .await
         .unwrap_or_else(|_| {
             Err(RuntimeFailure {
@@ -271,6 +279,7 @@ async fn started_at(
 async fn load_runtime(
     hosted: HostedAdapter,
     start_times: &StartTimeCache,
+    status: SharedStatus<'_>,
 ) -> std::result::Result<RuntimeLoad, RuntimeFailure> {
     let HostedAdapter { host, adapter } = hosted;
     let failure = |endpoint: String, reason: String| RuntimeFailure {
@@ -283,10 +292,13 @@ async fn load_runtime(
         .ping()
         .await
         .map_err(|e| failure(String::new(), e.to_string()))?;
-    let containers = adapter
-        .list_containers(&ContainerFilter::all())
-        .await
-        .map_err(|e| failure(info.endpoint.clone(), e.to_string()))?;
+    // Sandbox only reports on this machine, so remote hosts never ask.
+    let filter = ContainerFilter::all();
+    let (containers, status) = futures::join!(adapter.list_containers(&filter), async {
+        if host.is_local() { status.await } else { None }
+    });
+    let containers = containers.map_err(|e| failure(info.endpoint.clone(), e.to_string()))?;
+    let kind = adapter.kind();
 
     let running_keys: Vec<String> = containers
         .iter()
@@ -298,19 +310,26 @@ async fn load_runtime(
         let adapter = adapter.clone();
         let running = c.state.is_running();
         let key = container_key(&host, &c.id);
+        let reported = status.as_ref().and_then(|s| s.report(kind, &c.id));
         async move {
             if !running {
                 return (Default::default(), None);
             }
-            // A failed probe must not hide the container; it just shows as unknown.
             futures::join!(
-                async { probe_container(&adapter, &c.id).await.unwrap_or_default() },
+                async {
+                    match reported {
+                        // Sandbox's own report wins; the probe adds the rest.
+                        Some(report) => probe_with_status(&adapter, &c.id, report).await,
+                        // A failed probe must not hide the container; it
+                        // just shows as unknown.
+                        None => probe_container(&adapter, &c.id).await.unwrap_or_default(),
+                    }
+                },
                 started_at(&adapter, &key, c, start_times),
             )
         }
     });
     let probes = futures::future::join_all(probes).await;
-    let kind = adapter.kind();
     let containers = containers
         .into_iter()
         .zip(probes)
@@ -342,7 +361,8 @@ async fn load_runtime(
 
 /// Load the overview across several runtimes at once. Running containers
 /// sort first, then by host (local first), runtime order, then name. Every
-/// running container is probed for readiness and sessions.
+/// running container is probed for readiness and sessions; no
+/// `sandbox status` is involved, see [`load_many_with_status`].
 pub async fn load_many(
     adapters: &[HostedAdapter],
     source: DataSource,
@@ -363,9 +383,33 @@ pub async fn load_many_with_failures(
     candidates: Vec<DetectedRuntime>,
     start_times: &StartTimeCache,
 ) -> (Overview, Vec<RuntimeFailure>) {
+    load_many_with_status(adapters, source, candidates, start_times, None).await
+}
+
+/// [`load_many_with_failures`], preferring what `sandbox status --json
+/// --all` says about readiness and sessions. That covers local containers
+/// of the runtime sandbox itself uses; every other container, and all of
+/// them when `sandbox_status` is `None` or has nothing to say, is probed as
+/// before. Containers with sessions are probed either way, for the session
+/// clocks and the transcript listing sandbox does not report.
+pub async fn load_many_with_status(
+    adapters: &[HostedAdapter],
+    source: DataSource,
+    candidates: Vec<DetectedRuntime>,
+    start_times: &StartTimeCache,
+    sandbox_status: Option<&SandboxStatusReader>,
+) -> (Overview, Vec<RuntimeFailure>) {
+    let status: SharedStatus<'_> = async move {
+        match sandbox_status {
+            Some(reader) => reader.read().await.map(Arc::new),
+            None => None,
+        }
+    }
+    .boxed()
+    .shared();
     let loads = adapters.iter().cloned().map(|hosted| {
         let timeout = (!hosted.host.is_local()).then_some(REMOTE_TIMEOUT);
-        load_one(hosted, timeout, start_times)
+        load_one(hosted, timeout, start_times, status.clone())
     });
     let results = futures::future::join_all(loads).await;
     let mut runtimes = Vec::new();
@@ -742,5 +786,129 @@ mod tests {
     async fn empty_adapter_gives_no_containers() {
         let overview = load(Arc::new(MockAdapter::empty()), DataSource::Mock, vec![]).await;
         assert!(overview.containers.is_empty());
+    }
+
+    /// A reader that answers with `document` instead of starting sandbox.
+    fn status_reader(document: String) -> SandboxStatusReader {
+        use crate::runner::{CommandOutput, CommandRunner, FakeRunner};
+        let key = if cfg!(windows) {
+            "cmd /C sandbox status --json --all"
+        } else {
+            "sandbox status --json --all"
+        };
+        let output = CommandOutput {
+            exit_code: 0,
+            stdout: document,
+            stderr: String::new(),
+        };
+        SandboxStatusReader::new(CommandRunner::Fake(Arc::new(FakeRunner::new(vec![(
+            key, output,
+        )]))))
+    }
+
+    /// Sandbox reports the first web-shop container with one session and
+    /// the second without any; it does not list billing-api-live.
+    async fn demo_status(mock: &MockAdapter, runtime: &str) -> SandboxStatusReader {
+        let listed = mock.list_containers(&ContainerFilter::all()).await;
+        let id = |name: &str| {
+            let found = listed.iter().flatten().find(|c| c.name == name);
+            found.unwrap().id.clone()
+        };
+        let ids = [id("sandbox-web-shop"), id("sandbox-web-shop-2")];
+        status_reader(format!(
+            r#"{{"schemaVersion":1,"runtime":"{runtime}","containers":[
+                {{"containerId":"{}","ready":true,
+                  "sessions":[{{"id":"6f1c0d3e","pid":4242,"command":["claude","--resume"]}}]}},
+                {{"containerId":"{}","ready":false,"sessions":[]}}]}}"#,
+            ids[0], ids[1]
+        ))
+    }
+
+    fn by_name<'a>(overview: &'a Overview, name: &str) -> &'a ContainerOverview {
+        overview
+            .containers
+            .iter()
+            .find(|c| c.container.name == name)
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn sandbox_status_wins_and_the_probe_fills_in_the_rest() {
+        let mock = MockAdapter::demo();
+        let reader = demo_status(&mock, "docker").await;
+        let hosted = [HostedAdapter::local(Arc::new(mock.clone()))];
+        let (overview, _) = load_many_with_status(
+            &hosted,
+            DataSource::Live,
+            vec![],
+            &StartTimeCache::default(),
+            Some(&reader),
+        )
+        .await;
+
+        // Sessions as sandbox reports them, clocks and transcripts from the
+        // one probe a container with sessions still gets.
+        let shop = by_name(&overview, "sandbox-web-shop");
+        assert_eq!(shop.readiness, Readiness::Ready);
+        assert_eq!(shop.sessions.len(), 1, "the probe alone would say two");
+        assert_eq!(shop.sessions[0].command, "claude --resume");
+        assert_eq!(shop.sessions[0].agent, AgentKind::ClaudeCode);
+        assert!(shop.discovery.starts[0].started_at.is_some());
+        assert_eq!(shop.discovery.listing.len(), 1);
+
+        // No sessions: sandbox's word is enough, no exec of ours.
+        let second = by_name(&overview, "sandbox-web-shop-2");
+        assert_eq!(second.readiness, Readiness::Starting);
+        assert!(second.sessions.is_empty());
+
+        // Not in sandbox's document: probed as before.
+        let live = by_name(&overview, "sandbox-billing-api-live");
+        assert_eq!(live.readiness, Readiness::Ready);
+        assert_eq!(live.sessions.len(), 2);
+
+        let mut execs: Vec<String> = mock.exec_log().into_iter().map(|(id, _)| id).collect();
+        execs.sort();
+        let mut expected = vec![shop.container.id.clone(), live.container.id.clone()];
+        expected.sort();
+        assert_eq!(execs, expected, "never more than one exec per container");
+    }
+
+    #[tokio::test]
+    async fn sandbox_status_of_another_runtime_or_host_is_not_used() {
+        // Sandbox reported on Podman; these containers are Docker's.
+        let mock = MockAdapter::demo();
+        let reader = demo_status(&mock, "podman").await;
+        let hosted = [HostedAdapter::local(Arc::new(mock.clone()))];
+        let (overview, _) = load_many_with_status(
+            &hosted,
+            DataSource::Live,
+            vec![],
+            &StartTimeCache::default(),
+            Some(&reader),
+        )
+        .await;
+        assert_eq!(by_name(&overview, "sandbox-web-shop").sessions.len(), 2);
+        assert_eq!(mock.exec_log().len(), 3);
+
+        // The same ids on a remote host are other containers.
+        let mock = MockAdapter::demo();
+        let reader = demo_status(&mock, "docker").await;
+        let hosted = [HostedAdapter {
+            host: Host::Remote("devbox".into()),
+            adapter: Arc::new(mock.clone()),
+        }];
+        let (overview, _) = load_many_with_status(
+            &hosted,
+            DataSource::Live,
+            vec![],
+            &StartTimeCache::default(),
+            Some(&reader),
+        )
+        .await;
+        assert_eq!(by_name(&overview, "sandbox-web-shop").sessions.len(), 2);
+        assert_eq!(
+            by_name(&overview, "sandbox-web-shop-2").readiness,
+            Readiness::Ready
+        );
     }
 }

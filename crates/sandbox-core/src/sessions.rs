@@ -5,7 +5,8 @@ use std::sync::Arc;
 use crate::Result;
 use crate::adapter::{ExecRequest, RuntimeAdapter};
 use crate::model::{AgentKind, Readiness, Session};
-use crate::sandbox::{parse_probe, status_probe_command};
+use crate::sandbox::{ProbeReport, parse_probe, status_probe_command};
+use crate::sandbox_status::StatusReport;
 use crate::transcripts::SessionDiscovery;
 
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "dash", "ash"];
@@ -83,18 +84,26 @@ pub struct ContainerProbe {
     pub discovery: SessionDiscovery,
 }
 
-/// Run the status probe inside a running container.
+/// Run the status probe inside a running container. `None` when it exits
+/// with an error.
+async fn run_probe(
+    adapter: &Arc<dyn RuntimeAdapter>,
+    container_id: &str,
+) -> Result<Option<ProbeReport>> {
+    let output = adapter
+        .exec(container_id, ExecRequest::new(status_probe_command()))
+        .await?;
+    Ok((output.exit_code == 0).then(|| parse_probe(&output.stdout)))
+}
+
+/// Readiness, sessions and their transcripts from the status probe alone.
 pub async fn probe_container(
     adapter: &Arc<dyn RuntimeAdapter>,
     container_id: &str,
 ) -> Result<ContainerProbe> {
-    let output = adapter
-        .exec(container_id, ExecRequest::new(status_probe_command()))
-        .await?;
-    if output.exit_code != 0 {
+    let Some(report) = run_probe(adapter, container_id).await? else {
         return Ok(ContainerProbe::default());
-    }
-    let report = parse_probe(&output.stdout);
+    };
     let sessions: Vec<Session> = report
         .sessions
         .into_iter()
@@ -115,6 +124,58 @@ pub async fn probe_container(
         sessions,
         discovery,
     })
+}
+
+/// Readiness and sessions as `sandbox status --json` reported them, with
+/// the probe only for what sandbox does not tell: the session clocks and
+/// the transcript listing. A container without sessions costs no exec.
+///
+/// Sandbox reports the command a session was asked to run. When that does
+/// not name a known agent (a session command wrapper, a script), the
+/// process's own command line from the probe decides the agent. A failed
+/// probe keeps sandbox's sessions and leaves their transcripts unknown.
+pub async fn probe_with_status(
+    adapter: &Arc<dyn RuntimeAdapter>,
+    container_id: &str,
+    status: StatusReport,
+) -> ContainerProbe {
+    if status.sessions.is_empty() {
+        return ContainerProbe {
+            readiness: status.readiness,
+            ..ContainerProbe::default()
+        };
+    }
+    let probe = run_probe(adapter, container_id).await.ok().flatten();
+    let titles: &[(u32, String)] = probe.as_ref().map_or(&[], |p| &p.sessions);
+    let sessions: Vec<Session> = status
+        .sessions
+        .into_iter()
+        .map(|(pid, command)| {
+            let agent = match AgentKind::classify(&command) {
+                AgentKind::Other => titles
+                    .iter()
+                    .find(|(title_pid, _)| *title_pid == pid)
+                    .map_or(AgentKind::Other, |(_, title)| AgentKind::classify(title)),
+                known => known,
+            };
+            Session {
+                pid,
+                agent,
+                command,
+            }
+        })
+        .collect();
+    let discovery = match probe {
+        Some(p) => {
+            SessionDiscovery::from_probe(&sessions, &p.clock, p.transcripts, p.has_discovery)
+        }
+        None => SessionDiscovery::from_probe(&sessions, &Default::default(), vec![], false),
+    };
+    ContainerProbe {
+        readiness: status.readiness,
+        sessions,
+        discovery,
+    }
 }
 
 #[cfg(test)]
@@ -172,5 +233,48 @@ mod tests {
         assert_eq!(probe.discovery.starts.len(), 2);
         assert!(probe.discovery.starts[0].started_at.is_some());
         assert_eq!(probe.discovery.listing.len(), 1, "one exec told it all");
+    }
+
+    #[tokio::test]
+    async fn sandbox_status_names_the_sessions_and_the_probe_the_agent() {
+        use crate::mock::MockAdapter;
+        let mock = MockAdapter::demo();
+        let adapter: Arc<dyn RuntimeAdapter> = Arc::new(mock.clone());
+        // A session command wrapper hides the agent from the requested
+        // command; the mock's process 4300 is `zsh -l`.
+        let status = StatusReport {
+            readiness: Readiness::Ready,
+            sessions: vec![
+                (4242, "codex --full-auto".into()),
+                (4300, "with-secrets run".into()),
+                (5000, "with-secrets run".into()),
+            ],
+        };
+        let probe = probe_with_status(&adapter, "sandbox-web-shop", status).await;
+        let agents: Vec<AgentKind> = probe.sessions.iter().map(|s| s.agent).collect();
+        assert_eq!(
+            agents,
+            vec![AgentKind::Codex, AgentKind::Shell, AgentKind::Other],
+            "requested command first, then the process, else unknown"
+        );
+        assert_eq!(probe.sessions[1].command, "with-secrets run");
+        assert_eq!(probe.discovery.starts.len(), 3);
+        assert!(probe.discovery.starts[1].started_at.is_some());
+        assert_eq!(mock.exec_log().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn sandbox_status_without_sessions_needs_no_exec() {
+        use crate::mock::MockAdapter;
+        let mock = MockAdapter::demo();
+        let adapter: Arc<dyn RuntimeAdapter> = Arc::new(mock.clone());
+        let status = StatusReport {
+            readiness: Readiness::Starting,
+            sessions: vec![],
+        };
+        let probe = probe_with_status(&adapter, "sandbox-web-shop", status).await;
+        assert_eq!(probe.readiness, Readiness::Starting);
+        assert_eq!(probe.discovery, SessionDiscovery::default());
+        assert!(mock.exec_log().is_empty());
     }
 }

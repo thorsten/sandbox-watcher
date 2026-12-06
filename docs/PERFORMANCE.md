@@ -39,6 +39,15 @@ and counts, per running container:
 | a transcript grew                       | +1    | one chunk read per grown transcript                        |
 | Activity panel open (selected only)     | +3    | processes, transcript tail, git status, every 5 s          |
 
+These are the watcher's own execs. On this machine, with sandbox 0.75.0 or
+later, each cycle also runs `sandbox status --json --all` (a Node process
+on the host), and sandbox execs its own status probe once per running
+container of its runtime. For those containers the watcher's steady exec
+only runs when there is a session, so a cycle costs a container without
+sessions one exec (sandbox's) and one with sessions two. `sandbox status`
+gets five seconds; after a failure the watcher does not start it again for
+five minutes and probes as before.
+
 Cycles start at least `MIN_CYCLE_GAP` (2 s) apart, however many runtime
 events arrive, and never overlap. Stopped containers and containers of
 unreachable hosts are not touched. `SANDBOX_WATCHER_DEBUG_EXECS=1` prints

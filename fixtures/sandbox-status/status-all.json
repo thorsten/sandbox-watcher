@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "runtime": "docker",
+  "containers": [
+    {
+      "containerId": "3f9c2a7d1e8b4c6a9f0e2d5b7a1c3e8f6d4b2a0c9e7f5d3b1a8c6e4f2d0b9a7c",
+      "name": "sandbox-my-app-1a2b",
+      "project": { "slug": "my-app-1a2b", "dir": "/home/me/projects/my-app" },
+      "image": "sandbox-user:latest",
+      "startedAt": "2026-11-16T08:58:55.412Z",
+      "ready": true,
+      "hash": "b456f6b2807a",
+      "sessions": [
+        {
+          "id": "6f1c0d3e-9a4b-4c2d-8e7f-1a2b3c4d5e6f",
+          "pid": 74,
+          "startedAt": "2026-11-16T09:02:10.000Z",
+          "command": ["claude", "--resume"]
+        },
+        {
+          "id": "0b7e5a1c-3d2f-4e6a-9c8b-7f6e5d4c3b2a",
+          "pid": 91,
+          "startedAt": "2026-11-16T09:05:42.000Z",
+          "command": ["sh", "-c", "echo hi; exec zsh"]
+        }
+      ]
+    },
+    {
+      "containerId": "starting",
+      "name": "sandbox-starting",
+      "project": { "slug": "starting", "dir": "/home/me/projects/starting" },
+      "image": "sandbox-user:latest",
+      "startedAt": "2026-11-16T09:10:00.000Z",
+      "ready": false,
+      "hash": "b456f6b2807a",
+      "sessions": []
+    },
+    {
+      "containerId": "unreadable",
+      "name": "sandbox-unreadable",
+      "project": { "slug": "unreadable", "dir": null },
+      "image": "sandbox-user:latest",
+      "startedAt": null,
+      "ready": null,
+      "hash": null,
+      "sessions": null
+    },
+    {
+      "containerId": "old-session",
+      "name": "sandbox-old-session",
+      "project": { "slug": "old-session", "dir": null },
+      "image": "sandbox-user:latest",
+      "startedAt": "2026-11-16T07:00:00.000Z",
+      "ready": true,
+      "hash": "b456f6b2807a",
+      "sessions": [{ "id": null, "pid": 12, "startedAt": "2026-11-16T07:01:00.000Z", "command": null }]
+    }
+  ]
+}

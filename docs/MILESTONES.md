@@ -5,7 +5,7 @@ A cross-platform desktop app that shows what is happening in your running
 which projects have a sandbox up, which agents are running inside, what they
 are doing on the network, and how much they consume.
 
-Status: M0 and M1 done and verified live, M2 verified live, M3 verified live, M4 verified live, M5 verified live (Docker and Podman in CI, Apple container verified live), M6 verified live, M7 implemented with macOS signing and notarisation, Windows unsigned, fresh-machine check passed (2026-10-31). Remote hosts over SSH shipped in 0.6.0 (watch and stop, macOS and Linux; SSH conformance in CI). Based on sandbox `0.74.0`.
+Status: M0 and M1 done and verified live, M2 verified live, M3 verified live, M4 verified live, M5 verified live (Docker and Podman in CI, Apple container verified live), M6 verified live, M7 implemented with macOS signing and notarisation, Windows unsigned, fresh-machine check passed (2026-10-31). Remote hosts over SSH shipped in 0.6.0 (watch and stop, macOS and Linux; SSH conformance in CI). Based on sandbox `0.76.0`.
 
 ---
 
@@ -18,13 +18,13 @@ conventions.
 
 | Signal                   | Where it comes from                                                                                     | Notes                                                                                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sandbox containers       | Runtime list filtered by label `sandbox.project=<slug>`                                                 | Works across all projects at once. `sandbox status` only shows the current project.                                                           |
+| Sandbox containers       | Runtime list filtered by label `sandbox.project=<slug>`                                                 | Works across all projects at once. `sandbox status` needs `--all` for that (0.75.0).                                                          |
 | Container name           | `sandbox-<project-slug>`, suffixed `-2`, `-3`, … for extra containers                                   | Slug is derived from the project root path.                                                                                                   |
 | Config identity          | Label `sandbox.hash` (12 hex chars)                                                                     | Changes when image, mounts, env, version, or runtime change. Useful to flag "stale container".                                                |
 | Image                    | Container image reference (`localhost/` prefix stripped)                                                | Layered user/project images.                                                                                                                  |
 | Uptime / state           | `inspect` → `startedAt`, `state`                                                                        | States: running, exited, dead, stopping.                                                                                                      |
 | Active sessions          | Marker files in `/tmp/sandbox-sessions/<pid>` inside the container, plus `/proc/<pid>/cmdline`          | Requires `exec` into the container. Stale markers are cleaned by sandbox. Command tells us the agent (claude, codex, opencode, pi, shell, …). |
-| Readiness                | `/tmp/.sandbox-ready` inside the container                                                              | Distinguishes "starting" from "ready".                                                                                                        |
+| Readiness                | `/run/sandbox/ready` inside the container (`/tmp/.sandbox-ready` before sandbox 0.75.0)                 | Distinguishes "starting" from "ready".                                                                                                        |
 | Network traffic          | `exec` `/usr/local/bin/sandbox-container-tools network diagnostic <source>` and `network state` as root | Sources are squid proxy log, dnsmasq log, firewall (iptables) log. Sandbox aggregates blocked/allowed destinations with counts and last-seen. |
 | Resource usage           | Runtime stats API (CPU, memory, net I/O, block I/O)                                                     | Docker and Podman expose this. Apple `container` through `container stats`.                                                                   |
 | Container logs           | Runtime logs API                                                                                        | Startup diagnostics, proxy and firewall bootstrap.                                                                                            |
@@ -111,7 +111,7 @@ Deliverables:
   Reuse sandbox's own command shape so behaviour matches `sandbox status`.
 - Agent classification from the command line: Claude Code, Codex, OpenCode,
   Pi, shell, other. Show an icon and the raw command.
-- Readiness state from `/tmp/.sandbox-ready`: starting vs. ready.
+- Readiness state from `/run/sandbox/ready` (`/tmp/.sandbox-ready` before sandbox 0.75.0): starting vs. ready.
 - Event stream subscription (`docker events`) to refresh on start, stop,
   die, and exec events instead of polling alone. Polling stays as fallback.
 - Dashboard header: total containers, total sessions, sessions per agent.
@@ -252,10 +252,14 @@ with no configuration.
   command errors in 0.9.1, see `docs/I18N.md` and ADR 0003; a third
   language is one dictionary per side.
 - CLI or TUI mode sharing the same core (`sandbox-watcher --tui`).
-- Upstream contribution: `sandbox status --json --all` proposed upstream on
-  2026-11-01 so the watcher can drop its own session reader and stay
-  version-proof. Once it lands, add an adapter path that prefers it and
-  keeps the marker reader as fallback for older sandbox releases.
+- ~~Upstream contribution~~: `sandbox status --json --all`, proposed upstream
+  on 2026-11-01, landed in sandbox 0.75.0. The overview prefers it for
+  readiness and sessions of local containers (`sandbox_status.rs`) and keeps
+  the marker reader as fallback for older sandbox releases, remote hosts and
+  a second runtime. The reader cannot be dropped: the document has no
+  process start times and no transcripts, so containers with sessions are
+  still probed, and sandbox's own status exec comes on top (see
+  `docs/PERFORMANCE.md`). Not yet run on a host with sandbox containers.
 - Mobile companion fed by the desktop app.
 
 ## 5. Risks and mitigations
@@ -263,8 +267,8 @@ with no configuration.
 - Coupling to sandbox internals. Labels, marker paths, and the container-tools
   CLI are not a public API and can change between releases. Mitigation: pin
   the tested sandbox version range, run the integration tests against the
-  latest release in CI weekly, and follow up on the `--json` upstream
-  proposal (opened 2026-11-01).
+  latest release in CI weekly, and prefer `sandbox status --json` (sandbox
+  0.75.0, schema version 1) where it applies.
 - `exec` requires root in the container for network diagnostics. Mitigation:
   make the network tab opt-in per runtime and degrade gracefully when exec
   is denied.

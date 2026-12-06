@@ -58,7 +58,7 @@ decisions are in `docs/adr/`. Read both before changing architecture.
   container a process.** Every script passes a `sandbox-watcher-*` sentinel
   as `$0` (`PROBE_SENTINEL`, `NETWORK_SENTINEL`, `READY_SENTINEL`, ...) and
   `is_relevant` in `live.rs` drops those events, plus sandbox's own
-  `network diagnostic` and `/tmp/.sandbox-ready` execs. Without that filter
+  `network diagnostic` and ready-marker execs. Without that filter
   one refresh triggers the next; that is what loaded idle sandboxes at 60 %
   CPU before 0.9.2. The budget is in `tests/exec_budget.rs`: one exec per
   running container per cycle (the status probe, which also carries the
@@ -67,6 +67,17 @@ decisions are in `docs/adr/`. Read both before changing architecture.
   transcript that grew. The Activity panel adds three per poll for the
   selected container only. Before adding an exec, fold it into an existing
   script; `SANDBOX_WATCHER_DEBUG_EXECS=1` prints the rate per refresh.
+- **Readiness and sessions come from `sandbox status --json --all` where it
+  applies** (`sandbox_status.rs`, sandbox 0.75.0 and later): local
+  containers of the runtime sandbox's user configuration selects. It is the
+  only documented format the watcher reads, so it wins over the marker
+  probe; the probe stays for remote hosts, a second runtime, older sandbox
+  releases and machines without `sandbox` on the `PATH`, and it still runs
+  for containers with sessions, because sandbox reports neither process
+  start times nor transcripts. Sandbox's status run is one exec per running
+  container on top of ours; a container without sessions gets none from us
+  then. A failed run pauses the reader for five minutes. Only schema
+  version 1 is accepted; unknown fields are ignored.
 - **Keep `src/types.ts` in sync** when a serialised Rust type changes.
   Serialisation is kebab-case for enums, flat for `ContainerOverview`.
   `crates/sandbox-core/tests/contracts.rs` writes `fixtures/contracts/`

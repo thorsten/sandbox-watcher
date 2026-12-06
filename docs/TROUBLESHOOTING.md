@@ -137,7 +137,12 @@ container (`exec`).
 
 - **No sessions:** the session probe could not run, or the agent was started
   without sandbox's session markers. Check that
-  `docker exec <container> ls /tmp/sandbox-sessions` works.
+  `docker exec <container> ls /tmp/sandbox-sessions` works. For local
+  containers the watcher first asks sandbox itself; `sandbox status --json
+  --all` in a terminal shows what it gets (sandbox 0.75.0 and later).
+- **Container stays "starting":** sandbox 0.75.0 moved the ready marker to
+  `/run/sandbox/ready`. Watcher releases before this change only look at
+  `/tmp/.sandbox-ready`; update the watcher.
 - **No network activity:** the proxy, DNS and firewall logs are read as root
   inside the container with sandbox's container tools. If exec as root is
   denied or the tools are missing (older sandbox images), the Network tab

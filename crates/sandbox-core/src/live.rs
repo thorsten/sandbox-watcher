@@ -25,11 +25,12 @@ use crate::model::{RuntimeEvent, RuntimeEventKind, RuntimeKind};
 use crate::network::DIAGNOSTIC_COMMAND_PREFIX;
 use crate::overview::{
     DataSource, HostedAdapter, Overview, RuntimeFailure, RuntimeStatus, StartTimeCache,
-    load_many_with_failures,
+    load_many_with_status,
 };
 use crate::remote_hosts::{RemoteHosts, Wake};
 use crate::runner::CommandOutput;
-use crate::sandbox::{PROBE_SENTINEL, READY_FILE};
+use crate::sandbox::{LEGACY_READY_FILE, PROBE_SENTINEL, READY_FILE};
+use crate::sandbox_status::SandboxStatusReader;
 use crate::settings::RemoteHost;
 
 pub use crate::remote_hosts::{REMOTE_TIMEOUT, stale_snapshot, test_remote_host};
@@ -54,6 +55,9 @@ pub struct LiveRuntime {
     remotes: RemoteHosts,
     /// Start times of running containers, filled from `inspect` once each.
     start_times: StartTimeCache,
+    /// `sandbox status --json --all` on this machine, preferred over the
+    /// probe for readiness and sessions.
+    sandbox_status: SandboxStatusReader,
 }
 
 /// Events worth a UI refresh. Our own execs (every script passes a
@@ -72,6 +76,7 @@ pub fn is_relevant(event: &RuntimeEvent) -> bool {
                 && !command.contains(DIAGNOSTIC_COMMAND_PREFIX)
                 && !command.contains("sandbox-watcher-")
                 && !command.contains(READY_FILE)
+                && !command.contains(LEGACY_READY_FILE)
         }
         RuntimeEventKind::Other(_) => false,
     }
@@ -443,9 +448,14 @@ impl LiveRuntime {
             };
             return (overview, vec![]);
         }
-        let (overview, failures) =
-            load_many_with_failures(&adapters, DataSource::Live, candidates, &self.start_times)
-                .await;
+        let (overview, failures) = load_many_with_status(
+            &adapters,
+            DataSource::Live,
+            candidates,
+            &self.start_times,
+            Some(&self.sandbox_status),
+        )
+        .await;
 
         // Forget adapters that failed so they are reconnected next time, and
         // remember which adapter owns which container.
@@ -545,6 +555,11 @@ mod tests {
         ))));
         assert!(!is_relevant(&event(RuntimeEventKind::ExecCreated(
             "test -f /tmp/.sandbox-ready".into()
+        ))));
+        // sandbox 0.75.0 and later: the status probe of `sandbox status`.
+        assert!(!is_relevant(&event(RuntimeEventKind::ExecCreated(
+            "sh -c if [ -f /run/sandbox/ready ]; then echo 'ready 1'; else echo 'ready 0'; fi"
+                .into()
         ))));
     }
 
