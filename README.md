@@ -133,7 +133,7 @@ Conformance against real Docker and Podman runs in CI on Linux. Apple
 ```sh
 container run -d --name sandbox-watcher-test \
   --label sandbox.project=watcher-test --label sandbox.hash=abcdef123456 \
-  alpine:3 sh -c 'mkdir -p /tmp/sandbox-sessions && touch /tmp/.sandbox-ready && sleep 600'
+  alpine:3 sh -c 'mkdir -p /tmp/sandbox-sessions /run/sandbox && touch /run/sandbox/ready && sleep 600'
 SANDBOX_WATCHER_DOCKER_TESTS=1 SANDBOX_WATCHER_RUNTIME=apple-container \
   cargo test -p sandbox-core --test conformance -- --nocapture
 ```

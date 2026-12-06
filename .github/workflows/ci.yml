@@ -42,9 +42,9 @@ jobs:
         run: |
           docker run -d --name sandbox-watcher-test \
             --label sandbox.project=watcher-test --label sandbox.hash=abcdef123456 \
-            alpine:3 sh -c 'mkdir -p /tmp/sandbox-sessions && touch /tmp/.sandbox-ready && echo ready && sleep 600'
+            alpine:3 sh -c 'mkdir -p /tmp/sandbox-sessions /run/sandbox && touch /run/sandbox/ready && echo ready && sleep 600'
           for i in $(seq 1 20); do
-            docker exec sandbox-watcher-test test -f /tmp/.sandbox-ready && break || sleep 0.5
+            docker exec sandbox-watcher-test test -f /run/sandbox/ready && break || sleep 0.5
           done
       - name: Docker conformance test
         if: runner.os == 'Linux'
@@ -72,7 +72,7 @@ jobs:
         run: |
           docker start sandbox-watcher-test
           for i in $(seq 1 20); do
-            docker exec sandbox-watcher-test test -f /tmp/.sandbox-ready && break || sleep 0.5
+            docker exec sandbox-watcher-test test -f /run/sandbox/ready && break || sleep 0.5
           done
           cargo test -p sandbox-core --test conformance -- --nocapture
       - name: Docker conformance over SSH to a tcp:// endpoint
@@ -94,7 +94,7 @@ jobs:
           ssh -o BatchMode=yes localhost 'echo $DOCKER_HOST' | grep -q tcp://
           docker start sandbox-watcher-test
           for i in $(seq 1 20); do
-            docker exec sandbox-watcher-test test -f /tmp/.sandbox-ready && break || sleep 0.5
+            docker exec sandbox-watcher-test test -f /run/sandbox/ready && break || sleep 0.5
           done
           cargo test -p sandbox-core --test conformance -- --nocapture
           rm ~/.ssh/environment
@@ -117,9 +117,9 @@ jobs:
           for i in $(seq 1 30); do [ -S "$SOCK" ] && break || sleep 0.5; done
           podman run -d --name sandbox-watcher-podman \
             --label sandbox.project=watcher-podman --label sandbox.hash=abcdef123456 \
-            docker.io/library/alpine:3 sh -c 'mkdir -p /tmp/sandbox-sessions && touch /tmp/.sandbox-ready && echo ready && sleep 600'
+            docker.io/library/alpine:3 sh -c 'mkdir -p /tmp/sandbox-sessions /run/sandbox && touch /run/sandbox/ready && echo ready && sleep 600'
           for i in $(seq 1 20); do
-            podman exec sandbox-watcher-podman test -f /tmp/.sandbox-ready && break || sleep 0.5
+            podman exec sandbox-watcher-podman test -f /run/sandbox/ready && break || sleep 0.5
           done
       - name: Podman conformance test
         if: runner.os == 'Linux'
@@ -140,7 +140,7 @@ jobs:
         run: |
           podman start sandbox-watcher-podman
           for i in $(seq 1 20); do
-            podman exec sandbox-watcher-podman test -f /tmp/.sandbox-ready && break || sleep 0.5
+            podman exec sandbox-watcher-podman test -f /run/sandbox/ready && break || sleep 0.5
           done
           cargo test -p sandbox-core --test conformance -- --nocapture
       - name: Podman diagnostics

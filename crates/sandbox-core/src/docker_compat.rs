@@ -149,7 +149,7 @@ pub fn container_inspect(value: &Value) -> Result<Option<ContainerDetails>> {
         .unwrap_or_default();
     Ok(Some(ContainerDetails {
         container,
-        // Readiness needs an exec against /tmp/.sandbox-ready; the adapter fills it in.
+        // Readiness needs an exec against the ready marker; the adapter fills it in.
         readiness: Readiness::Unknown,
         mounts,
         ports,

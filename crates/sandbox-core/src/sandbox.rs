@@ -1,12 +1,12 @@
 //! Conventions of MaibornWolff Sandbox that the watcher relies on.
 //!
-//! Taken from `@maibornwolff/sandbox` 0.74.0. None of this is a public API of
+//! Taken from `@maibornwolff/sandbox` 0.76.0. None of this is a public API of
 //! sandbox, so every constant notes the source file it was read from. Bump
 //! `TESTED_SANDBOX_VERSION` after re-checking these against a new release,
 //! then record the files with `pnpm check:upstream --update`.
 
 /// Newest sandbox release these conventions were verified against.
-pub const TESTED_SANDBOX_VERSION: &str = "0.74.0";
+pub const TESTED_SANDBOX_VERSION: &str = "0.76.0";
 
 use std::collections::HashMap;
 
@@ -23,7 +23,11 @@ pub const HASH_LABEL: &str = "sandbox.hash";
 
 /// Marker created by the entrypoint once the container accepts sessions.
 /// `src/platform/container-system/container-paths.ts`.
-pub const READY_FILE: &str = "/tmp/.sandbox-ready";
+pub const READY_FILE: &str = "/run/sandbox/ready";
+
+/// Where the same marker was before sandbox 0.75.0. Containers started by an
+/// older release only have this one, so readiness checks both.
+pub const LEGACY_READY_FILE: &str = "/tmp/.sandbox-ready";
 
 /// Directory holding one marker file per active session, named by PID.
 /// `src/platform/container-system/container-paths.ts`.
@@ -100,12 +104,13 @@ pub struct ProbeReport {
     pub has_discovery: bool,
 }
 
-/// `test -f READY_FILE` with a sentinel, so the event it causes is ours.
+/// Whether either ready marker exists, with a sentinel, so the event it
+/// causes is ours.
 pub fn readiness_command() -> Vec<String> {
     vec![
         "sh".into(),
         "-c".into(),
-        format!("test -f '{READY_FILE}'"),
+        format!("test -f '{READY_FILE}' || test -f '{LEGACY_READY_FILE}'"),
         READY_SENTINEL.into(),
     ]
 }
@@ -113,28 +118,31 @@ pub fn readiness_command() -> Vec<String> {
 /// Shell snippet that reports readiness, active sessions, their clocks and
 /// the transcript listing in one exec.
 ///
-/// First line is `ready` or `starting` depending on [`READY_FILE`]. Then one
-/// `<pid>|<cmdline>` line per session marker, mirroring what `sandbox status`
-/// runs (`container-status.ts`, `buildSessionDetailsCommand` in
-/// `session-scripts.ts`): markers whose PID is gone are removed,
-/// `/proc/<pid>/cmdline` is read for the rest and NUL separators become
-/// spaces. When at least one session is alive, a `#clock` section follows
+/// First line is `ready` or `starting` depending on [`READY_FILE`] and
+/// [`LEGACY_READY_FILE`]. Then one `<pid>|<cmdline>` line per session marker,
+/// following what `sandbox status` runs (`container-status.ts`,
+/// `buildSessionStatusCommand` in `session-scripts.ts`): only markers named
+/// by a PID count, those whose PID is gone are skipped, `/proc/<pid>/cmdline`
+/// is read for the rest and NUL separators become spaces. Like sandbox's own
+/// probe since 0.75.0 it only reads; stale markers are sandbox's to remove. When at least one session is alive, a `#clock` section follows
 /// ([`crate::transcripts::clock_script`]) and a `#transcripts` section
 /// ([`crate::transcripts::listing_script`]), so the history refresh needs no
 /// exec of its own.
 pub fn status_probe_command() -> Vec<String> {
     let script = format!(
-        "if [ -f '{ready}' ]; then echo ready; else echo starting; fi; \
+        "if [ -f '{ready}' ] || [ -f '{legacy_ready}' ]; then echo ready; else echo starting; fi; \
          d='{dir}'; pids=''; if [ -d \"$d\" ]; then \
-         for m in \"$d\"/*; do [ -e \"$m\" ] || continue; p=\"${{m##*/}}\"; \
-         if [ -d \"/proc/$p\" ]; then \
-           printf '%s|' \"$p\"; tr '\\0' ' ' < \"/proc/$p/cmdline\" 2>/dev/null || true; printf '\\n'; \
-           pids=\"$pids $p\"; \
-         else rm -f \"$m\"; fi; done; fi; \
+         for m in \"$d\"/*; do [ -f \"$m\" ] || continue; p=\"${{m##*/}}\"; \
+         case $p in ''|*[!0-9]*) continue ;; esac; \
+         [ -d \"/proc/$p\" ] || continue; \
+         printf '%s|' \"$p\"; tr '\\0' ' ' < \"/proc/$p/cmdline\" 2>/dev/null || true; printf '\\n'; \
+         pids=\"$pids $p\"; \
+         done; fi; \
          [ -n \"$pids\" ] || exit 0; \
          echo '{clock_section}'; {clock}; \
          echo '{transcripts_section}'; {listing}; exit 0",
         ready = READY_FILE,
+        legacy_ready = LEGACY_READY_FILE,
         dir = SESSIONS_DIRECTORY,
         clock_section = CLOCK_SECTION,
         clock = clock_script("$pids"),
@@ -271,6 +279,8 @@ mod tests {
         assert_eq!(cmd[0], "sh");
         assert_eq!(cmd.last().unwrap(), PROBE_SENTINEL);
         assert!(cmd[2].contains(READY_FILE) && cmd[2].contains(SESSIONS_DIRECTORY));
+        assert!(cmd[2].contains(LEGACY_READY_FILE), "0.74 containers");
+        assert!(!cmd[2].contains("rm "), "the probe only reads");
         assert!(cmd[2].contains(CLOCK_SECTION) && cmd[2].contains(TRANSCRIPTS_SECTION));
         assert!(cmd[2].contains("/proc/") && cmd[2].contains(".claude/projects"));
     }
@@ -279,7 +289,7 @@ mod tests {
     fn readiness_command_is_marked_as_ours() {
         let cmd = readiness_command();
         assert_eq!(cmd.last().unwrap(), READY_SENTINEL);
-        assert!(cmd[2].contains(READY_FILE));
+        assert!(cmd[2].contains(READY_FILE) && cmd[2].contains(LEGACY_READY_FILE));
         assert!(READY_SENTINEL.starts_with("sandbox-watcher-"));
     }
 }

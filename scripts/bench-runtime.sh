@@ -33,12 +33,12 @@ i=0
 while [ "$i" -lt "$count" ]; do
   "$cli" run -d --name "$prefix-$i" \
     --label "sandbox.project=bench-$i" --label sandbox.hash=abcdef123456 \
-    "$image" sh -c 'mkdir -p /tmp/sandbox-sessions && touch /tmp/.sandbox-ready && sleep 600' >/dev/null
+    "$image" sh -c 'mkdir -p /tmp/sandbox-sessions /run/sandbox && touch /run/sandbox/ready && sleep 600' >/dev/null
   i=$((i + 1))
 done
 i=0
 while [ "$i" -lt "$count" ]; do
-  until "$cli" exec "$prefix-$i" test -f /tmp/.sandbox-ready 2>/dev/null; do sleep 0.2; done
+  until "$cli" exec "$prefix-$i" test -f /run/sandbox/ready 2>/dev/null; do sleep 0.2; done
   i=$((i + 1))
 done
 

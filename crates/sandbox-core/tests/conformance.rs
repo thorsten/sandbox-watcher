@@ -3,7 +3,7 @@
 //!
 //! The real-runtime variant expects a container prepared by the caller (see
 //! `.github/workflows/ci.yml`): labelled `sandbox.project=<slug>` and
-//! `sandbox.hash=...`, running, with `/tmp/.sandbox-ready` present.
+//! `sandbox.hash=...`, running, with `/run/sandbox/ready` present.
 //! `SANDBOX_WATCHER_RUNTIME` picks `docker` (default), `podman` or
 //! `apple-container`; `DOCKER_HOST` the socket for the first two. With `SANDBOX_WATCHER_SSH_HOST=<alias>`
 //! (Unix only) the runtime is reached through that SSH host instead.
