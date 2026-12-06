@@ -3,6 +3,16 @@
 All notable changes to Sandbox Watcher. Generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by `scripts/changelog.mjs`.
 
+## 0.12.0 (2026-12-06)
+
+### Features
+
+- **core:** prefer sandbox status --json for readiness and sessions ([d22f3a9](https://github.com/thorsten/sandbox-watcher/commit/d22f3a9effa66b3f0c805a978524368f89189234))
+
+### Fixes
+
+- **core:** read the ready marker of sandbox 0.75.0 and later ([45af6f1](https://github.com/thorsten/sandbox-watcher/commit/45af6f16b71166445c7630bd29ee2f9a3498a5a1))
+
 ## 0.11.1 (2026-11-30)
 
 ### Features
@@ -32,7 +42,10 @@ All notable changes to Sandbox Watcher. Generated from
 
 ### Chores
 
+- **release:** v0.11.1 ([548d8ba](https://github.com/thorsten/sandbox-watcher/commit/548d8ba32f4a389435b1acf2e9a8dfb28ae38675))
 - **core:** bump tested sandbox version to 0.74.0 ([dea5534](https://github.com/thorsten/sandbox-watcher/commit/dea55346c58d951d1470693fe53640aaf3d6c986))
+
+**Full changelog:** [v0.11.0...v0.11.1](https://github.com/thorsten/sandbox-watcher/compare/v0.11.0...v0.11.1)
 
 ## 0.11.0 (2026-11-16)
 

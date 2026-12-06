@@ -3288,7 +3288,7 @@ dependencies = [
 
 [[package]]
 name = "sandbox-core"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3305,7 +3305,7 @@ dependencies = [
 
 [[package]]
 name = "sandbox-watcher"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "futures",
  "sandbox-core",
