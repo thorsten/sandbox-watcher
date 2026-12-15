@@ -18,15 +18,16 @@ feature-depth = 1
 [advisories]
 db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
-# Vulnerabilities fail the check; unmaintained crates among the direct
-# dependencies, unsound crates and notices are warnings. Review warnings when
-# they appear and either upgrade or record an exception below.
+# Vulnerabilities fail the check, and so does an unmaintained crate among the
+# direct dependencies; unsound crates and notices are warnings. Review them
+# when they appear and either upgrade or record an exception below.
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
 ignore = [
   # Format:
   # { id = "RUSTSEC-YYYY-NNNN", reason = "why it does not apply here; re-check by YYYY-MM-DD; issue #N" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable: no known flaw in 0.4.45, and no upgrade exists. bollard's API types use it too, so replacing it means moving sandbox-core and the shell to jiff in one change; re-check by 2027-02-28 or when a vulnerability is reported" },
 ]
 
 [licenses]

@@ -91,7 +91,7 @@ groups: the development tools build the bundle that ships.
 
 ### Exceptions
 
-No exception is active. A finding is handled in this order:
+Two exceptions are active, see the table. A finding is handled in this order:
 
 1. Upgrade the dependency, or the dependency that pulls it in
    (`cargo tree -i <crate>`, `pnpm why <package>`).
@@ -101,12 +101,14 @@ No exception is active. A finding is handled in this order:
    - Cargo: `[advisories].ignore` in `deny.toml`, for example
      `{ id = "RUSTSEC-2026-0001", reason = "<why the vulnerable code path is not reachable>; re-check by 2026-12-31; issue #123" }`.
      Licence exceptions go to `[licenses].exceptions` with the crate name.
-   - pnpm: `pnpm.auditConfig.ignoreGhsas` in `package.json`, plus a row in
-     the table below, because `package.json` cannot hold comments.
+   - pnpm: `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` with the
+     reason as a comment, plus a row in the table below. pnpm 11 no longer
+     reads the `pnpm` field of `package.json`.
 
-| Advisory | Package | Reason | Re-check by | Issue |
-| -------- | ------- | ------ | ----------- | ----- |
-| none     |         |        |             |       |
+| Advisory            | Package            | Reason                                                                                                                                                                                  | Re-check by | Issue    |
+| ------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- |
+| GHSA-fc5q-39xc-vjpf | picomatch <= 4.0.7 | ReDoS through repeated extglobs; no patched release. Only the build and test tools (vite, vitest, tinyglobby) pull it in and they match globs from this repository's own configuration. | 2026-12-18  | none yet |
+| RUSTSEC-2026-0543   | chrono 0.4.45      | Unmaintained, not vulnerable; no upgrade exists. bollard's API types use it too, so replacing it means moving the core and the shell to jiff in one change.                             | 2027-02-28  | none yet |
 
 Never raise the audit level, disable a check or ignore a whole crate to make
 the run green. Remove an exception when the fix is available; the re-check

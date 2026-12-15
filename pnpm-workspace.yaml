@@ -3,3 +3,14 @@
 supportedArchitectures:
   os: [darwin, linux, win32]
   cpu: [arm64, x64]
+
+# Audit exceptions; the procedure and the table of active ones are in
+# docs/CHECKS.md. Every entry needs a reason and a re-check date.
+auditConfig:
+  ignoreGhsas:
+    # picomatch <= 4.0.7, ReDoS through repeated extglobs. No patched release
+    # exists. It is only pulled in by the build and test tools (vite, vitest,
+    # tinyglobby), which match globs from this repository's own configuration;
+    # nothing an attacker controls reaches it, and it is not part of the shipped
+    # bundle. Re-check by 2026-12-18; upgrade as soon as a fixed release exists.
+    - GHSA-fc5q-39xc-vjpf
