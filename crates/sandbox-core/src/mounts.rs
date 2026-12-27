@@ -42,9 +42,10 @@ pub fn slug_matches_path(slug: &str, path: &str) -> bool {
 
 /// Assign a role to every mount.
 ///
-/// Sandbox mounts the project (and an external git worktree, if any) at the
-/// same path inside the container as on the host (`container-arguments.ts`,
-/// mounts of type `workspace`). So:
+/// Sandbox mounts the project at the same path inside the container as on
+/// the host (`container-arguments.ts`, mounts of type `workspace`). Up to
+/// 0.76.0 it also mounted an external git worktree that way; since 0.77.0
+/// those come only from the `mounts` setting. So:
 ///
 /// - `Project`: the mount containing the working directory, if the runtime
 ///   reports one; otherwise the identity mount (source == destination) whose

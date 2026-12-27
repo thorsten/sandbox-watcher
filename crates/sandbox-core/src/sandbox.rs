@@ -1,12 +1,12 @@
 //! Conventions of MaibornWolff Sandbox that the watcher relies on.
 //!
-//! Taken from `@maibornwolff/sandbox` 0.76.0. None of this is a public API of
+//! Taken from `@maibornwolff/sandbox` 0.77.0. None of this is a public API of
 //! sandbox, so every constant notes the source file it was read from. Bump
 //! `TESTED_SANDBOX_VERSION` after re-checking these against a new release,
 //! then record the files with `pnpm check:upstream --update`.
 
 /// Newest sandbox release these conventions were verified against.
-pub const TESTED_SANDBOX_VERSION: &str = "0.76.0";
+pub const TESTED_SANDBOX_VERSION: &str = "0.77.0";
 
 use std::collections::HashMap;
 
@@ -18,7 +18,9 @@ use crate::transcripts::{
 /// Label carrying the project slug. `src/modules/sandbox-containers/container-labels.ts`.
 pub const PROJECT_LABEL: &str = "sandbox.project";
 
-/// Label carrying the 12-char configuration hash. `src/modules/sandbox-containers/container-hashing.ts`.
+/// Label carrying the configuration hash: 12 hex characters for containers,
+/// 64 for Microsandbox VMs since 0.77.0. Treated as opaque.
+/// `src/modules/sandbox-containers/container-hashing.ts`.
 pub const HASH_LABEL: &str = "sandbox.hash";
 
 /// Marker created by the entrypoint once the container accepts sessions.

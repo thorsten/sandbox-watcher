@@ -43,7 +43,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(300);
 #[serde(rename_all = "camelCase")]
 pub struct StatusDocument {
     pub schema_version: u64,
-    /// `docker`, `podman` or `apple-container`.
+    /// `docker`, `podman`, `apple-container` or, since 0.77.0, `microsandbox`,
+    /// which has no adapter here: its document matches no container.
     pub runtime: String,
     pub containers: Vec<StatusContainer>,
 }
@@ -256,6 +257,24 @@ mod tests {
         assert_eq!(document.report(RuntimeKind::Docker, "unreadable"), None);
         // A session of an older sandbox, without its command.
         assert_eq!(document.report(RuntimeKind::Docker, "old-session"), None);
+    }
+
+    #[test]
+    fn a_microsandbox_document_matches_no_container() {
+        // Sandbox 0.77.0 reports VMs with ids such as `local:58` when its
+        // configuration selects Microsandbox; the probe keeps covering ours.
+        let document = StatusDocument::parse(
+            r#"{"schemaVersion":1,"runtime":"microsandbox","containers":[
+                {"containerId":"local:58","ready":true,"sessions":[]}]}"#,
+        )
+        .unwrap();
+        for kind in [
+            RuntimeKind::Docker,
+            RuntimeKind::Podman,
+            RuntimeKind::AppleContainer,
+        ] {
+            assert_eq!(document.report(kind, "local:58"), None);
+        }
     }
 
     #[test]
