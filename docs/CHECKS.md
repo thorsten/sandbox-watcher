@@ -105,10 +105,10 @@ Two exceptions are active, see the table. A finding is handled in this order:
      reason as a comment, plus a row in the table below. pnpm 11 no longer
      reads the `pnpm` field of `package.json`.
 
-| Advisory            | Package            | Reason                                                                                                                                                                                  | Re-check by | Issue    |
-| ------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- |
-| GHSA-fc5q-39xc-vjpf | picomatch <= 4.0.7 | ReDoS through repeated extglobs; no patched release. Only the build and test tools (vite, vitest, tinyglobby) pull it in and they match globs from this repository's own configuration. | 2026-12-18  | none yet |
-| RUSTSEC-2026-0543   | chrono 0.4.45      | Unmaintained, not vulnerable; no upgrade exists. bollard's API types use it too, so replacing it means moving the core and the shell to jiff in one change.                             | 2027-02-28  | none yet |
+| Advisory            | Package            | Reason                                                                                                                                                                                                           | Re-check by | Issue    |
+| ------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- |
+| GHSA-fc5q-39xc-vjpf | picomatch <= 4.0.7 | ReDoS through repeated extglobs; no patched release. Only the build and test tools (vite, vitest, tinyglobby) pull it in and they match globs from this repository's own configuration.                          | 2026-12-18  | none yet |
+| RUSTSEC-2026-0724   | zbus 5.19.0        | No patched 5.x; the fix is in 6.x, and tauri-plugin-notification 2.8.1 and tauri-plugin-opener 2.7.3 require zbus 5. Linux only, session-bus client: a same-user peer can make notification and open calls fail. | 2027-02-28  | none yet |
 
 Never raise the audit level, disable a check or ignore a whole crate to make
 the run green. Remove an exception when the fix is available; the re-check

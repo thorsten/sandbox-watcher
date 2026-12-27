@@ -27,7 +27,7 @@ unmaintained = "workspace"
 ignore = [
   # Format:
   # { id = "RUSTSEC-YYYY-NNNN", reason = "why it does not apply here; re-check by YYYY-MM-DD; issue #N" },
-  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable: no known flaw in 0.4.45, and no upgrade exists. bollard's API types use it too, so replacing it means moving sandbox-core and the shell to jiff in one change; re-check by 2027-02-28 or when a vulnerability is reported" },
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5.19.0, the newest 5.x; the fix is only in 6.x and tauri-plugin-notification 2.8.1 and tauri-plugin-opener 2.7.3 require zbus 5. Linux only, client of the session bus: a peer running as the same user can make notification and open calls fail, nothing more; re-check by 2027-02-28 or when stable plugin releases move to zbus 6" },
 ]
 
 [licenses]
