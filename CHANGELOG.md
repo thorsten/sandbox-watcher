@@ -3,11 +3,50 @@
 All notable changes to Sandbox Watcher. Generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by `scripts/changelog.mjs`.
 
+## 0.13.1 (2026-12-27)
+
+### Features
+
+- **site:** show the Homebrew install and redesign the page ([35361cf](https://github.com/thorsten/sandbox-watcher/commit/35361cf2c2e7c7cfe34ceed4895fa41c2a87a841))
+
+### Documentation
+
+- drop the hint for unsigned macOS releases ([c12409b](https://github.com/thorsten/sandbox-watcher/commit/c12409b0cc71c1af1157422ca2fd703a0671ee12))
+
+### Build
+
+- **deps:** ignore RUSTSEC-2026-0724 until Tauri plugins move to zbus 6 ([55f276e](https://github.com/thorsten/sandbox-watcher/commit/55f276e60986cef7e62913a976b8ffe902cd92b2))
+- **deps:** update npm and cargo dependencies ([2735590](https://github.com/thorsten/sandbox-watcher/commit/2735590107818977473fc0e0ef50ed53b786ce4f))
+- bump the npm-minor group across 1 directory with 8 updates ([a10cd55](https://github.com/thorsten/sandbox-watcher/commit/a10cd559ac431406b003faa1f99790632ca0e771))
+- bump the cargo-minor group across 1 directory with 4 updates ([2147f93](https://github.com/thorsten/sandbox-watcher/commit/2147f93338494472686bd5dabdc513da63677b37))
+- bump serde from 1.0.229 to 1.0.230 in the cargo-minor group ([108df9a](https://github.com/thorsten/sandbox-watcher/commit/108df9a0ffb6f6b971ae30cefee3acdec80fdfea))
+- bump the npm-minor group with 4 updates ([c6070e8](https://github.com/thorsten/sandbox-watcher/commit/c6070e8df64669e0fdf6e2bbe6303bfb219c2315))
+- **deps:** update serde_json to 1.0.157 ([0a26beb](https://github.com/thorsten/sandbox-watcher/commit/0a26beb109268d17d7dc7ddcbc09fe9560213c91))
+
+### CI
+
+- bump the actions group with 2 updates ([8342d0d](https://github.com/thorsten/sandbox-watcher/commit/8342d0dd87b9ff74e6225f763697862bca80e915))
+- re-pin dtolnay/rust-toolchain to the current stable tip ([74e408a](https://github.com/thorsten/sandbox-watcher/commit/74e408abaeaa8c43c25dfc95c9564a715d1f6e12))
+- bump actions/setup-node from 7.1.0 to 7.2.0 in the actions group ([87af462](https://github.com/thorsten/sandbox-watcher/commit/87af462fdff91418f72f60bee1fe8022822f8287))
+- **release:** rename the tauri-action input to uploadUpdaterJson ([47bc310](https://github.com/thorsten/sandbox-watcher/commit/47bc3106adab1e7ae199721ecdace6af23065c23))
+
+### Chores
+
+- **core:** bump tested sandbox version to 0.77.0 ([c01f949](https://github.com/thorsten/sandbox-watcher/commit/c01f9492b0f101237cd204e3b8bf0936b2423c12))
+- **deps:** update pnpm to v12 ([be9fc29](https://github.com/thorsten/sandbox-watcher/commit/be9fc29d04a8213b848ad6b258b4012768774f26))
+- **deps:** record audit exceptions for picomatch and chrono ([d7a5296](https://github.com/thorsten/sandbox-watcher/commit/d7a5296222b35e5df87fed1cc6546f658c6da0aa))
+
 ## 0.13.0 (2026-12-06)
 
 ### Features
 
 - **release:** install on macOS with Homebrew ([82a3b82](https://github.com/thorsten/sandbox-watcher/commit/82a3b82eea92b23f38e0eeae4b93e62a4585ec71))
+
+### Chores
+
+- **release:** v0.13.0 ([3ba6c3c](https://github.com/thorsten/sandbox-watcher/commit/3ba6c3cc6d9d6bfe3c775f984e0cfd7143e210e7))
+
+**Full changelog:** [v0.12.0...v0.13.0](https://github.com/thorsten/sandbox-watcher/compare/v0.12.0...v0.13.0)
 
 ## 0.12.0 (2026-12-06)
 
